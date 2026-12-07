@@ -8,7 +8,7 @@
 \usepackage{amssymb}
 \usepackage{booktabs}
 \usepackage{tikz}
-\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,shadows,calc}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,shadows,calc,shapes.geometric}
 \graphicspath{{figures/}{../report/figures/}}
 \input{../report/numbers.tex}
 \newcommand{\presdate}{14 December 2026}
@@ -54,7 +54,7 @@
 
 \begin{document}
 
-% ------------------------------------------------------------------ title
+% ================================================================== title
 {\setbeamertemplate{footline}{}
 \begin{frame}[plain]
 \begin{tikzpicture}[remember picture,overlay]
@@ -64,7 +64,7 @@
     {\tikz\node[inner sep=0pt,draw=white,line width=1pt]{\includegraphics[width=6.3cm]{job.png}};};
   \node[anchor=west,text=white,font=\fontsize{36}{40}\selectfont\bfseries] at ([xshift=.9cm,yshift=1.8cm]current page.west) {SkillLens};
   \node[anchor=west,text=soft,font=\large,align=left,text width=7.3cm] at ([xshift=.9cm,yshift=.4cm]current page.west)
-    {What does this job ad really ask for?\\[3pt]\normalsize Benchmarking BiLSTM, DistilBERT, LoRA and pruning for skill extraction};
+    {What does this job ad really ask for?\\[3pt]\normalsize Skill extraction with BiLSTM, DistilBERT, LoRA and pruning, inside a career app};
   \node[anchor=west] at ([xshift=.9cm,yshift=-.95cm]current page.west)
     {\pill{accent}{SkillSpan}\, \pill{navy2}{BiLSTM}\, \pill{orange}{DistilBERT}\, \pill{green}{LoRA}\, \pill{navy2}{5-fold CV}};
   \node[anchor=south west,text=white,font=\small,align=left] at ([xshift=.9cm,yshift=.35cm]current page.south west)
@@ -73,7 +73,7 @@
 \end{tikzpicture}
 \end{frame}}
 
-% ------------------------------------------------------------------ act 1
+% ================================================================== act 1: the question
 \begin{frame}{One job ad, one CV}{\act{Act 1 · the question}}
 \begin{columns}[c]
 \column{0.46\textwidth}
@@ -92,34 +92,147 @@
 \end{columns}
 \end{frame}
 
-\begin{frame}{The task: two kinds of requirements}{\act{Act 1 · the question}}
+\begin{frame}{The NLP task: two kinds of requirements}{\act{Act 1 · the question}}
 \centering
-\begin{tikzpicture}
-  \node[fill=paper,rounded corners=4pt,inner sep=10pt,font=\large,text width=12.5cm,align=center] {
-    Experience in \sk{working on a cloud-based application} running on \kn{Docker}.};
+\begin{tikzpicture}[font=\small, tok/.style={inner sep=2pt, font=\footnotesize}, lab/.style={font=\scriptsize\bfseries, inner sep=1pt}]
+  \foreach \w/\s/\k [count=\i] in {Experience/O/O, in/O/O, working/B/O, on/I/O, a/I/O, cloud-based/I/O, application/I/O, running/O/O, on/O/O, Docker/O/B} {
+    \ifnum\i=1 \node[tok] (w\i) at (0,0) {\w};
+    \else \pgfmathtruncatemacro{\j}{\i-1}\node[tok, right=2mm of w\j] (w\i) {\w}; \fi
+    \node[lab, text=orange] at (w\i.center |- 0,-0.45) {\s};
+    \node[lab, text=accent] at (w\i.center |- 0,-0.8) {\k};
+  }
+  \node[lab, text=orange, anchor=east] at (-0.7, -0.45) {Skill};
+  \node[lab, text=accent, anchor=east] at (-0.7, -0.8) {Knowledge};
+  \begin{scope}[on background layer]
+    \node[fill=orange!15, rounded corners=2pt, fit=(w3)(w7), inner sep=1pt] {};
+    \node[fill=accent!15, rounded corners=2pt, fit=(w10), inner sep=1pt] {};
+  \end{scope}
 \end{tikzpicture}
 
 \vspace{8pt}
 \begin{columns}[T]
-\column{0.46\textwidth}
-\begin{block}{Skill = an ability to do a task}
+\column{0.47\textwidth}
+\begin{block}{Skill = ability to do a task}
 \small long verb phrases, loose boundaries
 \end{block}
-\begin{block}{Knowledge = a body of information}
-\small tools, languages, short names
+\begin{block}{Knowledge = body of information}
+\small tools and languages, short names
 \end{block}
 \column{0.5\textwidth}
 \small
 \begin{itemize}\setlength\itemsep{3pt}
-  \item Sequence labelling: each word gets \textbf{B / I / O}
-  \item The two types \textbf{overlap} (97 train sentences) $\Rightarrow$ two label layers, \textbf{two output heads}
-  \item Correct only if \textbf{both boundaries and the type} match (entity-level F1)
+  \item \textbf{Sequence labelling}: each word gets B (begin), I (inside) or O (outside)
+  \item The types \textbf{overlap} (97 train sentences) $\Rightarrow$ two label layers, \textbf{two output heads}
+  \item A span counts only if \textbf{both boundaries and the type} are exact
 \end{itemize}
 \end{columns}
 \end{frame}
 
-% ------------------------------------------------------------------ act 2
-\begin{frame}{Data: SkillSpan}{\act{Act 2 · the benchmark}}
+% ================================================================== act 2: the app
+\begin{frame}{SkillLens in five steps}{\act{Act 2 · the application}}
+\centering
+\begin{tikzpicture}[node distance=4mm, >=Stealth,
+  st/.style={draw=navy!50, fill=white, rounded corners=4pt, minimum width=2.25cm, minimum height=1.35cm, align=center,
+             font=\small, drop shadow={opacity=.12}},
+  num/.style={circle, fill=accent, text=white, font=\scriptsize\bfseries, inner sep=1.5pt}]
+  \node[st] (a) {\textbf{CV}\\\scriptsize skills found};
+  \node[st, right=of a] (b) {\textbf{Job ad}\\\scriptsize read by the model};
+  \node[st, right=of b] (c) {\textbf{Quiz}\\\scriptsize knowledge checked};
+  \node[st, right=of c] (d) {\textbf{Matches}\\\scriptsize every job scored};
+  \node[st, right=of d] (e) {\textbf{Roadmap}\\\scriptsize what to learn};
+  \foreach \x/\y in {a/b,b/c,c/d,d/e} \draw[->, thick, accent] (\x) -- (\y);
+  \foreach \n/\i in {a/1,b/2,c/3,d/4,e/5} \node[num] at (\n.north west) {\i};
+\end{tikzpicture}
+
+\vspace{10pt}
+\begin{columns}[c]
+\column{0.5\textwidth}
+\shot{home.png}{\linewidth}
+\column{0.46\textwidth}
+\small
+\begin{itemize}\setlength\itemsep{4pt}
+  \item Web app (FastAPI + HTML/JS), English and Turkish
+  \item The \textbf{fine-tuned DistilBERT} reads every job ad
+  \item CV and quiz are kept as \textbf{separate evidence}
+  \item Every score can be explained to the user
+\end{itemize}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Step 1 · The CV is scanned}{\act{Act 2 · the application}}
+\begin{columns}[c]
+\column{0.56\textwidth}
+\shot{tour_cv.png}{\linewidth}
+\column{0.41\textwidth}
+\small
+\begin{itemize}\setlength\itemsep{5pt}
+  \item Upload a PDF or paste the text
+  \item Skills are found with a \textbf{skill dictionary} (66 skills with aliases: ``JS'' = ``JavaScript'')
+  \item Each skill shows the \textbf{CV line} it came from; the user removes mistakes
+  \item Why not the NLP model here? It was trained on \textbf{job ads}, not CVs
+\end{itemize}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Step 2 · The model reads the job ad}{\act{Act 2 · the application}}
+\begin{columns}[c]
+\column{0.56\textwidth}
+\shot{tour_job.png}{\linewidth}
+\column{0.41\textwidth}
+\small
+\begin{itemize}\setlength\itemsep{5pt}
+  \item DistilBERT marks \sk{Skill} and \kn{Knowledge} spans with their position in the text
+  \item Each span is mapped to a canonical skill (``Write SQL queries'' $\rightarrow$ SQL)
+  \item Phrases with no name stay visible as ``not matched''
+  \item Jobs are \textbf{recommended} by how much of the ad the CV covers
+\end{itemize}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Step 3 · A short quiz checks the claims}{\act{Act 2 · the application}}
+\begin{columns}[T]
+\column{0.49\textwidth}
+\shot{tour_quiz.png}{\linewidth}\\[3pt]
+\scriptsize 225 questions: Python, C\#, SQL, OOP, algorithms; junior / mid / senior
+\column{0.49\textwidth}
+\shot{tour_quiz_result.png}{\linewidth}\\[3pt]
+\scriptsize Scores per topic; below 60\% counts as \textbf{weak evidence}; answers are revealed only after submitting
+\end{columns}
+\end{frame}
+
+\begin{frame}{Step 4 · Every job gets an explained score}{\act{Act 2 · the application}}
+\begin{columns}[c]
+\column{0.56\textwidth}
+\shot{tour_matches.png}{\linewidth}
+\column{0.41\textwidth}
+\small
+\textbf{CV coverage} = job skills found in the CV / all job skills\\[3pt]
+\textbf{Quiz performance} = mean score on the job's topics\\[6pt]
+\begin{block}{Combined score}
+\centering $0.5 \times \text{CV coverage} + 0.5 \times \text{quiz}$
+\end{block}
+\vspace{2pt}
+Each skill is labelled: CV + quiz, CV only, quiz only, weak, missing
+\end{columns}
+\end{frame}
+
+\begin{frame}{Step 5 · A learning roadmap for the gaps}{\act{Act 2 · the application}}
+\begin{columns}[c]
+\column{0.56\textwidth}
+\shot{tour_roadmap.png}{\linewidth}
+\column{0.41\textwidth}
+\small
+\begin{itemize}\setlength\itemsep{5pt}
+  \item Weak and missing skills become learning steps
+  \item \textbf{Prerequisites first} (24 topics in a graph, checked to be acyclic)
+  \item Each step: why it is needed, a goal, free courses
+  \item Steps can be ticked off; a PDF summary can be viewed or downloaded
+\end{itemize}
+\end{columns}
+\end{frame}
+
+% ================================================================== act 3: under the hood
+\begin{frame}{Data: SkillSpan}{\act{Act 3 · under the hood}}
 \begin{columns}[c]
 \column{0.52\textwidth}
 \centering
@@ -138,57 +251,191 @@ Test & 3,569 & 1,090 & 1,174 \\
 \begin{itemize}\setlength\itemsep{4pt}
   \item English job postings, Zhang et al., NAACL 2022
   \item Public sources: \textbf{TECH} (Stack Overflow) and \textbf{HOUSE}
-  \item \texttt{huggingface.co/datasets/jjzha/skillspan}
-  \item Test split used \textbf{once}, at the end
+  \item \texttt{\footnotesize huggingface.co/datasets/}\\\texttt{\footnotesize jjzha/skillspan}
+  \item Validation chooses the checkpoint; the test split is used \textbf{once}, at the end
 \end{itemize}
 \end{columns}
 \end{frame}
 
-\begin{frame}{The benchmark pipeline}{\act{Act 2 · the benchmark}}
+\begin{frame}{The benchmark pipeline}{\act{Act 3 · under the hood}}
 \centering
 \resizebox{\textwidth}{!}{\input{../report/pipeline.tex}}
 \end{frame}
 
-\begin{frame}{Five taggers, three adaptation ideas}{\act{Act 2 · the benchmark}}
-\begin{columns}[T]
-\column{0.5\textwidth}
-\begin{block}{Trained from scratch}
+\begin{frame}{Model A · BiLSTM, trained from scratch}{\act{Act 3 · under the hood}}
+\begin{columns}[c]
+\column{0.6\textwidth}
+\centering
+\begin{tikzpicture}[font=\scriptsize, >=Stealth,
+  w/.style={font=\scriptsize\itshape}, e/.style={draw=navy!50, fill=soft, minimum width=9mm, minimum height=4mm, inner sep=1pt},
+  f/.style={draw=accent, fill=accent!12, rounded corners=2pt, minimum width=9mm, minimum height=5mm, inner sep=1pt},
+  b/.style={draw=orange, fill=orange!12, rounded corners=2pt, minimum width=9mm, minimum height=5mm, inner sep=1pt},
+  h/.style={draw=navy!50, fill=white, minimum width=9mm, minimum height=5mm, inner sep=1pt, font=\tiny}]
+  \foreach \t [count=\i] in {write, unit, tests, in, Python} {
+    \node[w] (x\i) at (\i*1.3, 0) {\t};
+    \node[e] (e\i) at (\i*1.3, 0.6) {emb};
+    \node[f] (f\i) at (\i*1.3, 1.35) {$\overrightarrow{h}$};
+    \node[b] (b\i) at (\i*1.3, 2.1) {$\overleftarrow{h}$};
+    \node[h] (s\i) at (\i*1.3-0.25, 2.95) {S};
+    \node[h] (k\i) at (\i*1.3+0.25, 2.95) {K};
+    \draw[->] (x\i) -- (e\i); \draw[->] (e\i) -- (f\i);
+    \draw[->] (b\i.north) -- (s\i.south); \draw[->] (b\i.north) -- (k\i.south);
+  }
+  \foreach \i [evaluate=\i as \j using int(\i+1)] in {1,2,3,4} {
+    \draw[->, accent, thick] (f\i) -- (f\j);
+    \draw[<-, orange, thick] (b\i) -- (b\j);
+  }
+  \node[anchor=west, font=\tiny, text=ink2] at (7.1, 1.35) {left $\rightarrow$ right};
+  \node[anchor=west, font=\tiny, text=ink2] at (7.1, 2.1) {right $\rightarrow$ left};
+  \node[anchor=west, font=\tiny, text=ink2] at (7.1, 2.95) {O/B/I per head};
+\end{tikzpicture}
+\column{0.38\textwidth}
 \small
-\begin{itemize}
-  \item \textbf{BiLSTM}: embeddings $\rightarrow$ 2-layer BiLSTM $\rightarrow$ 2 heads (1.1M)
-  \item \textbf{BiLSTM + char + CRF} (Lample et al.\ 2016)
+\begin{itemize}\setlength\itemsep{3pt}
+  \item Vocabulary from the \textbf{train split} only; rare words $\rightarrow$ \texttt{<unk>}
+  \item Embedding 100 $\rightarrow$ \textbf{2-layer BiLSTM}, 128 units per direction
+  \item Each word sees \textbf{left and right} context
+  \item Two linear heads; loss $= \mathcal{L}_{\text{Skill}} + \mathcal{L}_{\text{Know}}$
+  \item 1.1M parameters, Adam, early stopping on validation F1
 \end{itemize}
-\end{block}
-\begin{block}{Pruning (no retraining)}
-\small set the smallest 30--90\% of encoder weights to zero
-\end{block}
-\column{0.48\textwidth}
-\begin{block}{Pretrained DistilBERT}
-\small
-\begin{itemize}
-  \item \textbf{Full fine-tuning}: all \DBparams{} weights
-  \item \textbf{LoRA (PEFT)}: freeze $W$, train $\Delta W = \frac{\alpha}{r}BA$ in q/k/v/out, $r{=}8$\\
-        $\Rightarrow$ only \textbf{\LORAtrainable} weights (\LORApct\%)
-\end{itemize}
-\end{block}
-\small\color{ink2} Same splits, same two heads, same metric for all.
 \end{columns}
 \end{frame}
 
-% ------------------------------------------------------------------ act 3
-\begin{frame}{Who reads the ad best?}{\act{Act 3 · results}}
+\begin{frame}{Model B · DistilBERT, fine-tuned}{\act{Act 3 · under the hood}}
+\begin{columns}[c]
+\column{0.58\textwidth}
+\centering
+\begin{tikzpicture}[font=\scriptsize, >=Stealth,
+  t/.style={draw=navy!50, fill=white, rounded corners=1.5pt, minimum height=5mm, inner sep=2pt, font=\tiny\ttfamily},
+  lab/.style={font=\tiny\bfseries}]
+  \foreach \t/\l [count=\i] in {[CLS]/-, Experience/O, with/O, Post/B, \#\#gre/-, \#\#SQL/-, [SEP]/-} {
+    \node[t] (t\i) at (\i*1.05, 0) {\t};
+    \node[lab, text=accent] at (\i*1.05, -0.45) {\l};
+  }
+  \node[draw=orange, fill=orange!14, rounded corners=3pt, minimum width=7.3cm, minimum height=1.2cm, align=center]
+    (enc) at (4.2, 1.35) {\textbf{6 transformer layers} (self-attention + feed-forward)\\pretrained on large unlabelled text};
+  \foreach \i in {1,...,7} \draw[->] (t\i) -- (t\i |- enc.south);
+  \node[draw=navy!50, fill=soft, rounded corners=2pt, minimum width=3.2cm] (hs) at (2.4, 2.75) {Skill head (O/B/I)};
+  \node[draw=navy!50, fill=soft, rounded corners=2pt, minimum width=3.2cm] (hk) at (6.0, 2.75) {Knowledge head (O/B/I)};
+  \draw[->] (enc.north -| hs) -- (hs); \draw[->] (enc.north -| hk) -- (hk);
+  \node[anchor=north west, font=\tiny, text=ink2, align=left] at (0.4, -0.7) {label only on the \textbf{first subword}; ``-'' = ignored in the loss};
+\end{tikzpicture}
+\column{0.4\textwidth}
+\small
+\begin{itemize}\setlength\itemsep{3pt}
+  \item \textbf{Transfer learning}: start from a model that already knows English
+  \item \texttt{distilbert-base-cased}: casing matters (C\#, SQL, iOS); 66M parameters
+  \item \textbf{Full fine-tuning}: all weights updated (AdamW, lr $5\cdot10^{-5}$, warm-up, fp16)
+  \item Long sentences: cut into windows, predictions put back in place
+\end{itemize}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Adaptation 1 · LoRA (PEFT)}{\act{Act 3 · under the hood}}
+\begin{columns}[c]
+\column{0.5\textwidth}
+\centering
+\begin{tikzpicture}[font=\small, >=Stealth]
+  \node (x) at (0, 0) {$x$};
+  \node[draw=navy!60, fill=soft, minimum width=2.4cm, minimum height=1.6cm, align=center] (W) at (-1.3, 1.6)
+    {$W$ \small(frozen)\\\scriptsize $768\times768$};
+  \node[draw=green, fill=green!14, trapezium, trapezium angle=70, minimum width=1.6cm, align=center, shape border rotate=180] (A) at (1.4, 1.1) {$A$\ \scriptsize$r\times768$};
+  \node[draw=green, fill=green!14, trapezium, trapezium angle=70, minimum width=1.6cm, align=center] (B) at (1.4, 2.15) {$B$\ \scriptsize$768\times r$};
+  \node[circle, draw, inner sep=1pt] (plus) at (0, 3.3) {$+$};
+  \node (h) at (0, 4.0) {$h$};
+  \draw[->] (x) -| (W.south); \draw[->] (x) -| (A.south); \draw[->] (A) -- (B);
+  \draw[->] (W.north) |- (plus); \draw[->] (B.north) |- (plus); \draw[->] (plus) -- (h);
+\end{tikzpicture}
+
+\vspace{4pt}
+$h = Wx + \dfrac{\alpha}{r}\,BAx$, \quad $r=8$, $\alpha=16$, $B_0=0$
+\column{0.47\textwidth}
+\small
+\begin{itemize}\setlength\itemsep{4pt}
+  \item The pretrained weights $W$ stay \textbf{frozen}
+  \item Only small matrices $A$, $B$ are trained, in the attention projections (q, k, v, out), plus the heads
+  \item $\Rightarrow$ \textbf{\LORAtrainable} trained weights = \textbf{\LORApct\%} of the model
+  \item $B$ starts at 0: training starts exactly from the pretrained model
+  \item After training $W \leftarrow W + \frac{\alpha}{r}BA$: \textbf{no extra cost} at inference
+\end{itemize}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Adaptation 2 · Pruning, and BiLSTM-CRF}{\act{Act 3 · under the hood}}
+\begin{columns}[T]
+\column{0.48\textwidth}
+\begin{block}{Magnitude pruning}
+\small
+\begin{itemize}
+  \item Rank all encoder weights by $|w|$
+  \item Set the smallest 30 / 50 / 70 / 90\% to \textbf{zero}
+  \item No retraining $\Rightarrow$ shows how many weights the task really needs
+\end{itemize}
+\end{block}
+\column{0.48\textwidth}
+\begin{block}{BiLSTM + characters + CRF}
+\small
+\begin{itemize}
+  \item A character BiLSTM per word: sees ``C\#'', ``PostgreSQL'', unknown words
+  \item A \textbf{CRF} scores the whole label sequence ($\text{O}\rightarrow\text{I}$ is unlikely), decoded with Viterbi
+  \item Checks whether BiLSTM was simply too weak (Lample et al.\ 2016)
+\end{itemize}
+\end{block}
+\end{columns}
+\end{frame}
+
+\begin{frame}{How we measure}{\act{Act 3 · under the hood}}
+\begin{columns}[c]
+\column{0.48\textwidth}
+\begin{block}{Entity-level scores (exact span + type)}
+\small
+$P = \dfrac{\text{correct spans}}{\text{predicted spans}}$, \quad $R = \dfrac{\text{correct spans}}{\text{gold spans}}$\\[4pt]
+$F_1 = \dfrac{2PR}{P+R}$\\[4pt]
+Also: token accuracy, confusion matrix, ROC/AUC from the O/B/I probabilities, latency
+\end{block}
+\column{0.48\textwidth}
+\centering
+\begin{tikzpicture}[font=\tiny]
+  \foreach \r in {1,...,5} {
+    \foreach \c in {1,...,5} {
+      \ifnum\r=\c \node[draw=white, fill=orange, minimum width=8mm, minimum height=4mm] at (\c*0.85, -\r*0.5) {test};
+      \else \node[draw=white, fill=accent!35, minimum width=8mm, minimum height=4mm] at (\c*0.85, -\r*0.5) {train}; \fi
+    }
+    \node[anchor=east, font=\tiny] at (0.35, -\r*0.5) {fold \r};
+  }
+\end{tikzpicture}\\[4pt]
+\small\textbf{5-fold cross-validation} on train + validation (7,974 sentences); the test split is not touched
+\end{columns}
+\end{frame}
+
+% ================================================================== act 4: results
+\begin{frame}{Same ad, two models}{\act{Act 4 · results}}
+\begin{columns}[c]
+\column{0.6\textwidth}
+\shot{compare.png}{\linewidth}
+\column{0.37\textwidth}
+\small
+\begin{itemize}\setlength\itemsep{5pt}
+  \item Both models find the tools (Python, PostgreSQL, Docker)
+  \item They differ on the \textbf{long Skill phrases}: ``write unit tests'' vs.\ ``unit'' + ``tests''
+  \item That is exactly where the numbers differ
+\end{itemize}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Who reads the ad best?}{\act{Act 4 · results}}
 \begin{columns}[c]
 \column{0.5\textwidth}
 \includegraphics[width=\linewidth]{test_f1.pdf}
 \column{0.48\textwidth}
 \centering
 \bignum[orange]{\DBf}{DistilBERT F1}\hspace{.1cm}\bignum[accent]{\BLf}{BiLSTM F1}\\[6pt]
-\bignum[green]{\LORAf}{LoRA F1}\hspace{.1cm}\bignum[navy2]{\DBms\,/\,\BLms}{ms per sentence}\\[6pt]
-\small Skill spans are the hard part for every model.
+\bignum[green]{\LORAf}{LoRA F1}\hspace{.1cm}\bignum[navy2]{\CRFf}{BiLSTM-CRF F1 (3 seeds)}\\[6pt]
+\small Transfer learning wins clearly; Skill spans are the hard part for every model.
 \end{columns}
 \end{frame}
 
-\begin{frame}{Inside the predictions}{\act{Act 3 · results}}
+\begin{frame}{Inside the predictions}{\act{Act 4 · results}}
 \begin{columns}[c]
 \column{0.5\textwidth}
 \includegraphics[width=\linewidth]{confusion.pdf}
@@ -196,68 +443,42 @@ Test & 3,569 & 1,090 & 1,174 \\
 \includegraphics[width=\linewidth]{roc.pdf}\\[4pt]
 \small
 \begin{itemize}
-  \item Token accuracy: DistilBERT \DBacc, LoRA \LORAacc, BiLSTM \BLacc{} (O dominates)
-  \item Most errors: span words predicted as \textbf{O}
+  \item Token accuracy $\approx$ 0.95 for all: misleading, most words are O
+  \item Main error: span words predicted as \textbf{O} (missed), not B/I mix-ups
   \item AUC Skill-B: \DBaucskillB{} / \LORAaucskillB{} / \BLaucskillB
 \end{itemize}
 \end{columns}
 \end{frame}
 
-\begin{frame}{LoRA: \LORApct\% of the weights}{\act{Act 3 · adaptation}}
+\begin{frame}{Lighter models: what LoRA and pruning cost}{\act{Act 4 · results}}
+\begin{columns}[c]
+\column{0.42\textwidth}
 \centering
-\resizebox{.96\textwidth}{!}{\input{../report/tables/adaptation.tex}}
-
-\vspace{10pt}
-\begin{columns}[T]
-\column{0.32\textwidth}\centering\bignum[green]{\LORApct\%}{weights trained}
-\column{0.32\textwidth}\centering\bignum[green]{\LORAf}{test F1 (full FT \DBf)}
-\column{0.32\textwidth}\centering\bignum[green]{\LORApeak}{MiB peak GPU (full \DBpeak)}
+\bignum[green]{\LORApct\%}{weights trained by LoRA}\\[5pt]
+\bignum[green]{\LORAf}{F1 (full FT \DBf)}\\[5pt]
+\bignum[green]{\LORApeak}{MiB GPU (full \DBpeak)}
+\column{0.56\textwidth}
+\includegraphics[width=\linewidth]{pruning.pdf}\\[2pt]
+\small Pruning: 30\% of the weights can go almost for free (\PRZero{} $\rightarrow$ \PRThirty); at 70\% the Skill head collapses
 \end{columns}
 \end{frame}
 
-\begin{frame}{Pruning: how many weights can we drop?}{\act{Act 3 · adaptation}}
+\begin{frame}{Is it luck? Seeds and 5-fold cross-validation}{\act{Act 4 · results}}
 \begin{columns}[c]
-\column{0.58\textwidth}
-\includegraphics[width=\linewidth]{pruning.pdf}
-\column{0.4\textwidth}
-\small
-\renewcommand{\arraystretch}{1.25}
-\begin{tabular}{@{}lc@{}}
-\toprule
-Weights set to zero & Test F1 \\
-\midrule
-0\% & \PRZero \\
-30\% & \PRThirty \\
-50\% & \PRFifty \\
-70\% & \PRSeventy \\
-90\% & \PRNinety \\
-\bottomrule
-\end{tabular}\\[6pt]
-Global magnitude pruning of the encoder, no retraining.
-\end{columns}
-\end{frame}
-
-\begin{frame}{Is it luck? Seeds and 5-fold cross-validation}{\act{Act 3 · stability}}
-\begin{columns}[c]
-\column{0.5\textwidth}
+\column{0.52\textwidth}
 \includegraphics[width=\linewidth]{cv_folds.pdf}
-\column{0.48\textwidth}
+\column{0.46\textwidth}
 \small
-\renewcommand{\arraystretch}{1.3}
-\begin{tabular}{@{}lll@{}}
-\toprule
-Model & 3 seeds (test) & 5-fold CV \\
-\midrule
-BiLSTM & \BLseed & \CVBL \\
-BiLSTM-CRF & \CRFseed & -- \\
-DistilBERT & \DBseed & \CVDB \\
-LoRA & \LORAf{} (1 seed) & \CVLORA \\
-\bottomrule
-\end{tabular}
+\begin{itemize}\setlength\itemsep{5pt}
+  \item 5-fold CV: DistilBERT \CVDB, LoRA \CVLORA, BiLSTM \CVBL
+  \item The ranking \textbf{DistilBERT $>$ LoRA $>$ BiLSTM} holds in \textbf{every fold}
+  \item Spread between folds ($\approx$0.02) $\ll$ gaps between models
+  \item 3 seeds on the test split: DistilBERT \DBseed, BiLSTM \BLseed
+\end{itemize}
 \end{columns}
 \end{frame}
 
-\begin{frame}{Where the best model still fails}{\act{Act 3 · errors}}
+\begin{frame}{Where the best model still fails}{\act{Act 4 · results}}
 \begin{columns}[c]
 \column{0.42\textwidth}
 \includegraphics[width=\linewidth]{error_types.pdf}
@@ -276,7 +497,7 @@ the model stops after ``pipelines''
 \end{columns}
 \end{frame}
 
-\begin{frame}{Compared with published SkillSpan results}{\act{Act 3 · context}}
+\begin{frame}{Compared with published SkillSpan results}{\act{Act 4 · results}}
 \centering
 \resizebox{.92\textwidth}{!}{\input{../report/tables/comparison_published.tex}}
 
@@ -285,22 +506,8 @@ the model stops after ``pipelines''
 larger (BERT-base, XLM-R large); ours are smaller and trained on a 4 GB laptop GPU.
 \end{frame}
 
-% ------------------------------------------------------------------ act 4
-\begin{frame}{Back to Ayşe: from requirements to a plan}{\act{Act 4 · the application}}
-\begin{columns}[T]
-\column{0.32\textwidth}
-\shot{cv.png}{\linewidth}\\[3pt]\scriptsize\textbf{1. CV} scanned, skills with evidence
-\column{0.32\textwidth}
-\shot{matches.png}{\linewidth}\\[3pt]\scriptsize\textbf{2. Matches} from CV and quiz evidence
-\column{0.32\textwidth}
-\shot{roadmap.png}{\linewidth}\\[3pt]\scriptsize\textbf{3. Roadmap} ordered by prerequisites
-\end{columns}
-\vspace{6pt}
-\small Finding: 90\% of the model's phrases are not in the 66-skill dictionary $\Rightarrow$ the bottleneck is
-the vocabulary, not the tagger.
-\end{frame}
-
-\begin{frame}{Live demo on Google Colab}{\act{Act 4 · demo}}
+% ================================================================== act 5
+\begin{frame}{Live demo on Google Colab}{\act{Act 5 · demo}}
 \begin{columns}[T]
 \column{0.5\textwidth}
 \begin{enumerate}\setlength\itemsep{4pt}
@@ -317,9 +524,6 @@ the vocabulary, not the tagger.
 \texttt{QUICK=True}: short run on a T4 GPU\\
 \texttt{QUICK=False}: settings of the report
 \end{block}
-\vspace{4pt}
-\centering\shot{compare.png}{.66\linewidth}\\[2pt]
-\scriptsize\color{ink2} Web app: both models on the same text (server on CPU).
 \end{columns}
 \end{frame}
 
@@ -331,7 +535,7 @@ the vocabulary, not the tagger.
 \begin{itemize}
   \item \textbf{RQ1} DistilBERT clearly beats the BiLSTM; the CRF narrows the gap but does not close it
   \item \textbf{RQ2} LoRA: \LORAf{} F1 with \LORApct\% of the weights trained
-  \item \textbf{RQ3} pruning: accuracy--sparsity curve
+  \item \textbf{RQ3} 30\% of the weights can be pruned almost for free
   \item \textbf{RQ4} ranking stable over seeds and folds
 \end{itemize}
 \end{block}
@@ -348,6 +552,38 @@ the vocabulary, not the tagger.
 \end{columns}
 \vspace{12pt}
 \centering{\Large\bfseries\color{accent}Thank you!}\\[2pt]{\small\color{ink2}Questions?}
+\end{frame}
+
+% ================================================================== backup
+{\setbeamertemplate{footline}{}
+\begin{frame}[plain]
+\begin{tikzpicture}[remember picture,overlay]
+  \fill[navy] (current page.south west) rectangle (current page.north east);
+  \node[text=white,font=\Huge\bfseries] at (current page.center) {Backup slides};
+\end{tikzpicture}
+\end{frame}}
+
+\begin{frame}{Backup · Full test scores (seed 42)}{\act{Backup}}
+\centering
+\resizebox{\textwidth}{!}{\input{../report/tables/test_scores.tex}}\\[10pt]
+\resizebox{.7\textwidth}{!}{\input{../report/tables/efficiency.tex}}
+\end{frame}
+
+\begin{frame}{Backup · Full fine-tuning vs.\ LoRA}{\act{Backup}}
+\centering
+\resizebox{\textwidth}{!}{\input{../report/tables/adaptation.tex}}
+\end{frame}
+
+\begin{frame}{Backup · Seeds and cross-validation tables}{\act{Backup}}
+\centering
+\resizebox{\textwidth}{!}{\input{../report/tables/seed_scores.tex}}\\[10pt]
+\resizebox{\textwidth}{!}{\input{../report/tables/cv_scores.tex}}\\[10pt]
+\resizebox{\textwidth}{!}{\input{../report/tables/crf_scores.tex}}
+\end{frame}
+
+\begin{frame}{Backup · Token accuracy and AUC}{\act{Backup}}
+\centering
+\resizebox{\textwidth}{!}{\input{../report/tables/token_metrics.tex}}
 \end{frame}
 
 \end{document}

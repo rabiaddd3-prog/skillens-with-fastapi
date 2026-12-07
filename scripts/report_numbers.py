@@ -51,6 +51,7 @@ m("BLseed", pm(ss["BiLSTM"]["overall_f1"]))
 m("DBseed", pm(ss["DistilBERT"]["overall_f1"]))
 crf = load(R / "crf_seed_summary.json")
 m("CRFseed", pm(crf["models"]["BiLSTM-CRF"]["overall_f1"]) if crf else "??")
+m("CRFf", f3(crf["models"]["BiLSTM-CRF"]["overall_f1"]["mean"]) if crf else "??")
 
 # ---------------------------------------------------------------- adaptation: full fine-tuning vs LoRA
 def run_stats(folder):

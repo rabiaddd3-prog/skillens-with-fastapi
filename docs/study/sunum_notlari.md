@@ -1,100 +1,173 @@
 # SkillLens: NLP sunumu konuşma notları ve soru-cevap provası
 
 > Bu dosya yalnızca senin hazırlığın için; teslim edilmeyecek. Notları ezberleme; kendi cümlelerinle,
-> doğal konuş. Toplam süre hedefi: yaklaşık 10–12 dakika sunum + 5 dakika Colab demosu.
+> doğal konuş. Toplam süre hedefi: yaklaşık 14–15 dakika sunum (uygulama turu ~4 dk, modeller ~5 dk, sonuçlar ~5 dk) + 5 dakika Colab demosu.
 
 ---
 
 ## Bölüm A: Slayt slayt ne söyleyeceğin
 
-### 1. Kapak: "SkillLens"
-- "Merhaba, ben Rabia Demir. Projem SkillLens: iş ilanlarından beceri ve bilgi gereksinimlerini
-  çıkaran derin öğrenme modellerini karşılaştırdım ve bunu bir uygulamada kullandım."
-- "Ana soru: bir iş ilanı gerçekte ne istiyor, ve bunu hangi model en iyi buluyor?"
+Sunum beş perdeden oluşuyor: **soru → uygulama turu → modellerin içi → sonuçlar → demo**. Önce
+uygulamayı adım adım gösterip dinleyicinin "ne işe yarıyor" sorusunu cevaplıyorsun; sonra "bunu
+yapan modeller nasıl çalışıyor" kısmında hâkimiyetini gösteriyorsun. Ağır tablolar sondaki
+**Backup** slaytlarında; hoca sorarsa oraya atla.
 
-### 2. "One job ad, one CV" (Ayşe'nin hikâyesi)
-- "Ayşe yeni mezun bir yazılımcı. Bir ilan okuyor ve şunu soruyor: hangi araçlar lazım, hangi işleri
-  yapabilmeliyim, bende ne var, önce ne öğrenmeliyim?"
-- "Sorun: aynı gereksinim farklı kelimelerle yazılıyor. Postgres, PostgreSQL, relational databases…
-  Anahtar kelime aramak yetmiyor."
+### Perde 1: Soru
 
-### 3. "The task: two kinds of requirements"
-- Örnek cümleyi göster: "turuncu olan **Skill**, yani yapılacak iş; mavi olan **Knowledge**, yani araç
-  veya teknoloji."
-- "Her kelimeye B, I ya da O etiketi veriyoruz: başlangıç, devam, dışarıda."
-- "İki tür bazen aynı kelimede çakışıyor, o yüzden her modelin iki ayrı çıkışı var."
-- "Bir beceri ancak sınırları ve türü tam tutarsa doğru sayılıyor. Yarım yakalamak puan almıyor."
+#### 1. Kapak: "SkillLens"
+- "Merhaba, ben Rabia Demir. Projem SkillLens: bir iş ilanının gerçekte ne istediğini bulan derin
+  öğrenme modellerini karşılaştırdım ve en iyisini bir kariyer uygulamasında kullandım."
 
-### 4. "Data: SkillSpan"
-- "SkillSpan veri setini kullandım: NAACL 2022'de yayımlanmış, İngilizce iş ilanları."
-- "Hazır train, validation ve test ayrımı var. Test setine yalnızca en sonda, bir kez dokundum."
+#### 2. "One job ad, one CV" (Ayşe'nin hikâyesi)
+- "Ayşe yeni mezun bir yazılımcı. Bir ilan okuyor: hangi araçlar lazım, hangi işleri yapabilmeliyim,
+  bende ne var, önce ne öğrenmeliyim?"
+- "Sorun: aynı gereksinim farklı kelimelerle yazılıyor. Anahtar kelime aramak yetmiyor; metni
+  anlayan bir model gerekiyor."
 
-### 5. "The benchmark pipeline" (diyagram)
-- Soldan sağa anlat: "Veri iki etiket katmanına dönüşüyor → beş model eğitiliyor → hepsi aynı kodla
-  değerlendiriliyor → en iyisi uygulamada kullanılıyor."
-- "Önemli nokta: tüm modeller aynı veri, aynı etiket yapısı ve aynı ölçüyle karşılaştırıldı; yani adil."
+#### 3. "The NLP task: two kinds of requirements"
+- Örnek cümleyi göster: "turuncu satır **Skill**, yani yapılacak iş: *working on a cloud-based
+  application*. Mavi satır **Knowledge**, yani araç: *Docker*."
+- "Her kelimeye B, I ya da O veriyorum: başlangıç, devam, dışarıda. Buna **sequence labelling**
+  deniyor; NER ile aynı görev ailesi."
+- "İki tür bazen aynı kelimede çakışıyor, bu yüzden iki etiket katmanı ve iki çıkış var."
+- "Bir ifade ancak iki sınırı ve türü tam tutarsa doğru sayılıyor."
 
-### 6. "Five taggers, three adaptation ideas"
-- **BiLSTM:** "Cümleyi iki yönden okuyan, sıfırdan eğittiğim küçük bir ağ."
-- **BiLSTM + CRF:** "Harf bilgisi ve etiketleri birlikte seçen bir katman ekledim; BiLSTM'e haksızlık
-  etmemek için."
-- **DistilBERT, tam fine-tuning:** "Dili önceden öğrenmiş bir transformer; tüm ağırlıklarını kendi
-  görevime uyarladım."
-- **LoRA:** "Modeli dondurdum, yalnızca küçük ek matrisleri eğittim; ağırlıkların %0,46'sı."
-- **Pruning:** "Eğitilmiş modelin en küçük ağırlıklarını sıfırlayıp ne kadar dayandığına baktım."
+### Perde 2: Uygulama turu (sırayla, uygulamalı)
 
-### 7. "Who reads the ad best?"
-- "DistilBERT 0,530 F1 ile en iyisi; BiLSTM 0,400. LoRA 0,487."
-- "Hız tarafında BiLSTM daha hızlı (2,2 ms'ye karşı 6,2 ms), ama ikisi de bir uygulama için yeterince hızlı."
-- "Her modelde en zor kısım Skill ifadeleri, çünkü uzun ve sınırları belirsiz."
+#### 4. "SkillLens in five steps"
+- "Önce uygulamanın nasıl işlediğini göstereyim, sonra arkasındaki modellere geçeceğim."
+- Akışı soldan sağa oku: "CV → ilan → quiz → eşleşmeler → yol haritası."
+- "İlanları okuyan, birazdan anlatacağım **fine-tune edilmiş DistilBERT**. CV ve quiz ayrı kanıt
+  olarak tutuluyor; her puan kullanıcıya açıklanabiliyor."
 
-### 8. "Inside the predictions" (confusion matrix ve ROC)
-- "Token doğruluğu %95 civarında, ama bu yanıltıcı; kelimelerin çoğu zaten 'O'."
-- "Confusion matrix'te en sık hata, beceri olan kelimeyi 'O' sanmak; yani model gereksinimin bir
-  kısmını kaçırıyor, B ile I'yı pek karıştırmıyor."
-- "ROC/AUC değerleri 0,95–0,99. Farklar düşük yanlış-pozitif bölgesinde görünüyor; orada DistilBERT öne
-  çıkıyor."
+#### 5. "Step 1 · The CV is scanned"
+- "CV yükleniyor ya da yapıştırılıyor. Beceriler 66 becerilik bir sözlükle, eş anlamlılarıyla
+  bulunuyor: JS = JavaScript."
+- "Her becerinin yanında CV'deki satırı görünüyor; kullanıcı yanlışları silebiliyor."
+- **Hoca sorarsa:** "Neden burada NLP modeli yok? Çünkü model iş ilanlarıyla eğitildi, CV ile değil.
+  Eğitilmediği bir metin türünde kullanmak dürüst olmazdı."
 
-### 9. "LoRA: %0,46 of the weights"
-- "LoRA, ağırlıkların yalnızca %0,46'sını eğitti ve tam fine-tuning başarısının yaklaşık %92'sine
-  ulaştı."
-- "GPU belleği 1.956 MiB'den 1.356 MiB'ye indi. Göreve özel kısım yalnızca yaklaşık 1,2 MB."
-- "Eğitim süresi neredeyse aynı, çünkü veri yine modelin tamamından geçiyor. LoRA'nın asıl kazancı
-  bellek ve depolama."
+#### 6. "Step 2 · The model reads the job ad"
+- "Burada modelim çalışıyor: ilanda Skill ve Knowledge ifadelerini işaretliyor."
+- "Her ifade bir beceriye bağlanıyor: 'Write SQL queries' → SQL. Bağlanamayan ifadeler gizlenmiyor,
+  'not matched' olarak görünüyor."
+- "CV'nin ilanı ne kadar kapsadığına göre ilanlar öneriliyor."
 
-### 10. "Pruning"
-- "%30 budama neredeyse hiç kayıp vermiyor (0,530 → 0,524)."
-- "%50'de 0,474, %70'te 0,258, %90'da model çalışmıyor."
-- "İlginç olan: %70'te Skill çıkışı tamamen çöküyor, Knowledge kısmen ayakta. Uzun ifadeler modelin
-  daha fazlasına ihtiyaç duyuyor."
+#### 7. "Step 3 · A short quiz checks the claims"
+- "CV'de yazanı kontrol etmek için kısa bir quiz: 225 soru, beş konu, üç seviye."
+- "Sonuçta konu bazında puan var; %60 altı zayıf kanıt sayılıyor. Bu örnekte Python iyi, SQL zayıf."
 
-### 11. "Is it luck? Seeds and 5-fold CV"
-- "Sonuçlar şans mı diye iki şey yaptım: 3 farklı seed ve 5-fold cross-validation."
-- "Her fold'da DistilBERT BiLSTM'den açıkça iyi; sıralama hiç değişmiyor." (CV ortalamalarını
-  slayttaki tablodan oku.)
+#### 8. "Step 4 · Every job gets an explained score"
+- Formülü göster: "Birleşik puan = 0,5 × CV kapsaması + 0,5 × quiz başarısı."
+- "Her beceri etiketleniyor: CV + quiz, sadece CV, sadece quiz, zayıf, eksik. Kullanıcı puanın
+  nereden geldiğini görüyor."
 
-### 12. "Where the best model still fails"
-- "DistilBERT'in hatalarının %39'u sınır hatası: doğru gereksinimi buluyor ama erken bitiriyor."
-- Örnekleri oku: "'across multiple environments' kısmını kaçırıyor."
+#### 9. "Step 5 · A learning roadmap for the gaps"
+- "Zayıf ve eksik beceriler öğrenme adımlarına dönüşüyor. Önkoşullar önce geliyor: 24 konuluk bir
+  grafik, döngü olmadığı kontrol ediliyor."
+- "Her adımda neden gerektiği, hedef ve ücretsiz kaynaklar var. Şimdi bunu mümkün kılan kısma geçelim."
 
-### 13. "Compared with published SkillSpan results"
-- "Makaledeki BERT-base 57,7, JobBERT 59,2; benim DistilBERT'im 53,8."
-- "Birebir karşılaştırılamaz: onların test setinde yayımlanmamış bir kaynak var, modelleri daha büyük
-  ve iş ilanı metniyle ek ön-eğitim almış. Aradaki birkaç puanlık fark bu farklarla uyumlu."
+### Perde 3: Modellerin içi (hâkimiyeti gösterdiğin yer)
 
-### 14. "Back to Ayşe" (uygulama)
-- "En iyi modeli SkillLens uygulamasında kullandım: CV taranıyor, ilanlar eşleşiyor, eksikler için
-  önkoşullu bir yol haritası çıkıyor."
-- "Uygulamada bir bulgu daha çıktı: modelin bulduğu ifadelerin %90'ı 66 becerilik sözlükte yok. Yani
-  uygulamadaki darboğaz model değil, beceri sözlüğü."
+#### 10. "Data: SkillSpan"
+- "SkillSpan: NAACL 2022, İngilizce ilanlar; TECH ve HOUSE kaynakları herkese açık."
+- "Validation ile en iyi epoch'u seçtim; test setine yalnızca en sonda bir kez dokundum."
 
-### 15. "Live demo on Google Colab"
-- "Şimdi kodu Colab'da çalıştıracağım." (Demo bölümüne geç.)
+#### 11. "The benchmark pipeline"
+- "Veri → beş model/adaptasyon → hepsi aynı değerlendirme kodu → en iyisi uygulamaya."
+- "Tüm modeller aynı veri, aynı etiket yapısı ve aynı ölçüyle karşılaştırıldı; adil bir kıyas."
 
-### 16. "What we learned"
-- Dört araştırma sorusunun kısa cevabını söyle, sonra sınırlamaları: "Skill sınırları hâlâ zor, tek bir
-  laptop GPU'su kullandım, LoRA'yı tek seed ile çalıştırdım, pruning sonrası yeniden eğitim yapmadım."
-- "Teşekkürler, sorularınızı alabilirim."
+#### 12. "Model A · BiLSTM" (diyagramı parmakla takip et)
+- Alttan yukarı anlat: "Her kelime bir **embedding** vektörüne dönüşüyor (100 boyut). Sözlük yalnızca
+  train setinden; nadir kelimeler `<unk>`."
+- "Mavi LSTM cümleyi soldan sağa, turuncu sağdan sola okuyor. İkisinin çıktısı birleşince her kelime
+  hem önündeki hem arkasındaki bağlamı görüyor. 2 katman, yön başına 128 birim."
+- "LSTM'in kapıları (input, forget, output) uzun cümlelerde bilginin kaybolmasını azaltıyor."
+- "En üstte iki doğrusal çıkış: her kelime için Skill'de O/B/I, Knowledge'ta O/B/I. Kayıp ikisinin
+  toplamı (cross-entropy). 1,1 milyon parametre, sıfırdan eğitildi."
+- **Zayıf noktası:** "Dil bilgisini yalnızca 4.800 cümleden öğrenmek zorunda; görmediği kelimeleri
+  tanımıyor."
+
+#### 13. "Model B · DistilBERT" (diyagramı alttan yukarı)
+- "**Transfer learning**: model İngilizceyi büyük, etiketsiz metinlerden zaten öğrenmiş. DistilBERT,
+  BERT'ten **knowledge distillation** ile küçültülmüş hali: 6 katman, 66 milyon parametre."
+- "Kelimeler alt parçalara bölünüyor: PostgreSQL → Post, ##gre, ##SQL. Bu sayede bilinmeyen kelime
+  sorunu yok. Etiketi yalnızca ilk parçaya koyuyorum; diğerleri kayıpta yok sayılıyor."
+- "**Self-attention**: her kelime cümledeki tüm kelimelere aynı anda bakıyor ve hangisinin önemli
+  olduğunu ağırlıklandırıyor. BiLSTM'deki gibi sırayla taşımak gerekmiyor."
+- "Üstüne aynı iki çıkışı koydum. **Full fine-tuning**: tüm ağırlıklar güncelleniyor (AdamW, öğrenme
+  oranı 5·10⁻⁵, warm-up, fp16). 'cased' model seçtim çünkü C#, SQL, iOS'ta büyük harf bilgi taşıyor."
+
+#### 14. "Adaptation 1 · LoRA (PEFT)" (formülü göster)
+- "PEFT = parameter-efficient fine-tuning. LoRA'da önceden eğitilmiş W dondurulur."
+- "Yanına iki küçük matris eklenir: A (r×768) ve B (768×r), r=8. Çıktı h = Wx + (α/r)·BAx."
+- "Fikir: göreve uyum için gereken değişiklik düşük ranklı bir matrisle ifade edilebilir. 768×768
+  yerine iki ince matris eğitiyoruz."
+- "B sıfırla başlıyor; yani eğitimin ilk adımında model tam olarak önceden eğitilmiş model."
+- "Attention'daki q, k, v ve çıkış projeksiyonlarına koydum; artı iki çıkış katmanı. Sonuç: 299.526
+  ağırlık, modelin %0,46'sı."
+- "Eğitimden sonra BA, W'nin içine katılıyor; tahmin sırasında ek maliyet yok."
+
+#### 15. "Adaptation 2 · Pruning, and BiLSTM-CRF"
+- **Pruning:** "Eğitilmiş DistilBERT'in encoder ağırlıklarını büyüklüğe göre sıraladım, en küçük
+  %30/50/70/90'ını sıfırladım, yeniden eğitmedim. Soru: görev gerçekte kaç ağırlığa ihtiyaç duyuyor?"
+- **CRF:** "BiLSTM'e haksızlık etmemek için güçlü bir versiyon da kurdum: her kelimeye harf düzeyinde
+  bir BiLSTM (C#, PostgreSQL gibi kelimeleri harflerinden tanısın) ve üstte **CRF**."
+- "CRF etiketleri tek tek değil, dizinin tamamı olarak seçiyor: O'dan sonra I gelmesi gibi geçersiz
+  geçişleri cezalandırıyor. En iyi dizi **Viterbi** algoritmasıyla bulunuyor."
+
+#### 16. "How we measure"
+- "Precision: bulduklarımın ne kadarı doğru. Recall: gerçek ifadelerin ne kadarını buldum. F1 ikisinin
+  harmonik ortalaması."
+- "Ayrıca token doğruluğu, confusion matrix, O/B/I olasılıklarından ROC/AUC ve gecikme."
+- Izgarayı göster: "**5-fold CV**: train + validation birleşip 5 parçaya bölünüyor; her seferinde bir
+  parça (turuncu) ölçüm, dördü eğitim. Test setine hiç dokunulmuyor."
+
+### Perde 4: Sonuçlar
+
+#### 17. "Same ad, two models"
+- "Aynı ilanı iki modele verdim. İkisi de araçları buluyor; fark uzun Skill ifadelerinde: biri
+  'write unit tests'i bütün buluyor, diğeri parçalıyor. Sayılardaki fark tam olarak bu."
+
+#### 18. "Who reads the ad best?"
+- "DistilBERT 0,530 F1, BiLSTM 0,400, LoRA 0,487. Harf + CRF ekleyince BiLSTM 0,448'e çıkıyor ama
+  DistilBERT'e yetişemiyor. Yani fark mimariden değil, **ön-eğitimden** geliyor."
+- "Her modelde en zor kısım Skill: uzun ve sınırları belirsiz."
+
+#### 19. "Inside the predictions"
+- "Token doğruluğu %95 civarında ama yanıltıcı; kelimelerin çoğu zaten O."
+- "Confusion matrix'te en sık hata, ifade kelimesini O sanmak: model kaçırıyor, B ile I'yı pek
+  karıştırmıyor."
+- "ROC/AUC 0,95–0,99; farklar düşük yanlış-pozitif bölgesinde, orada DistilBERT önde."
+
+#### 20. "Lighter models"
+- "LoRA ağırlıkların %0,46'sıyla 0,487 F1; tam fine-tuning'in yaklaşık %92'si. GPU belleği 1.956'dan
+  1.356 MiB'ye indi."
+- "Pruning: %30 neredeyse bedava (0,530 → 0,524). %70'te Skill çıkışı çöküyor, Knowledge kısmen
+  ayakta: uzun ifadeler modelin daha fazlasına ihtiyaç duyuyor."
+
+#### 21. "Is it luck? Seeds and 5-fold CV"
+- "Her fold'da sıralama aynı: DistilBERT > LoRA > BiLSTM. Fold'lar arası oynama yaklaşık 0,02;
+  modeller arası fark bundan çok büyük."
+
+#### 22. "Where the best model still fails"
+- "Hataların %39'u sınır hatası: doğru ifadeyi buluyor ama erken bitiriyor."
+
+#### 23. "Compared with published SkillSpan results"
+- "Makaledeki BERT-base 57,7, JobBERT 59,2; benim DistilBERT'im 3 seed ortalamasıyla 53,8."
+- "Birebir karşılaştırılamaz: onların testinde yayımlanmamış BIG kaynağı var ve modelleri daha büyük."
+
+### Perde 5: Demo ve kapanış
+
+#### 24. "Live demo on Google Colab"
+- "Şimdi kodu Colab'da göstereceğim." (Bölüm B'ye geç.)
+
+#### 25. "What we learned"
+- Dört araştırma sorusunun kısa cevabı, sonra sınırlamalar. "Teşekkürler, sorularınızı alabilirim."
+
+#### Backup slaytları (26–30)
+- Hoca bir sayı sorarsa: tam test tablosu (27), fine-tuning vs LoRA (28), seed/CV/CRF tabloları
+  (29), token doğruluğu ve AUC (30).
 
 ---
 
@@ -184,11 +257,56 @@ uygulamadaki sınır sözlük.
 Evet. Hocamın izniyle; raporun sonunda "Use of AI tools" bölümünde açıkça yazdım. Deneyler benim
 bilgisayarımda çalıştırıldı, tüm sayılar ölçülen dosyalardan geliyor.
 
+
+### Modeller hakkında hâkimiyet soruları
+
+**17. LSTM, basit RNN'den neden daha iyi?**
+Basit RNN'de uzun dizilerde gradyan kayboluyor (vanishing gradient). LSTM'in hücre durumu ve kapıları
+(forget, input, output) hangi bilginin tutulacağını öğreniyor; bu yüzden uzun bağımlılıkları daha iyi
+taşıyor.
+
+**18. Neden çift yönlü (bidirectional)?**
+Bir kelimenin etiketi sonrasına da bağlı: "experience in *working on* ..." ifadesinin nerede bittiğini
+anlamak için sağdaki kelimeleri görmek gerekiyor. İki yönün çıktısı her kelimede birleştiriliyor.
+
+**19. Self-attention ne yapıyor?**
+Her kelime için query, key ve value vektörleri hesaplanıyor. Bir kelimenin query'si ile diğer
+kelimelerin key'leri karşılaştırılıyor (softmax(QKᵀ/√d)), bu ağırlıklarla value'lar toplanıyor. Böylece
+her kelime cümlenin tamamına doğrudan bakıyor. LoRA'yı tam da bu q, k, v ve çıkış projeksiyonlarına koydum.
+
+**20. DistilBERT ile BERT farkı ne?**
+DistilBERT, knowledge distillation ile eğitilmiş küçük bir öğrenci model: 12 yerine 6 katman, yaklaşık
+%40 daha küçük ve %60 daha hızlı, BERT başarısının büyük kısmını koruyor. 4 GB GPU'mda rahat çalıştığı
+için seçtim.
+
+**21. LoRA'da rank r ve α ne demek? B neden sıfırla başlıyor?**
+r, eklenen güncellemenin rankı: küçük r daha az parametre demek (bizde 8). α/r bir ölçek katsayısı
+(α=16 → 2). B=0 olduğu için başta BA=0; model eğitime tam olarak önceden eğitilmiş haliyle başlıyor ve
+rastgele bir sapma eklenmiyor.
+
+**22. Adapter ile LoRA farkı ne?**
+Adapter'lar katmanların arasına küçük yeni katmanlar ekler; tahmin sırasında ek hesap getirir. LoRA ise
+var olan ağırlık matrisinin yanına paralel bir güncelleme ekler ve eğitimden sonra W'ye katılabilir;
+tahminde ek maliyet yok. İkisi de PEFT ailesinden.
+
+**23. CRF ne ekliyor, Viterbi ne yapıyor?**
+Softmax her kelimeyi bağımsız etiketler; CRF ayrıca etiketler arası geçiş puanları öğrenir (örneğin
+O → I geçersiz). Viterbi, dinamik programlama ile toplam puanı en yüksek etiket dizisini bulur.
+
+**24. Kayıp fonksiyonun ne?**
+Her çıkış için kelime düzeyinde cross-entropy; toplam kayıp = Skill kaybı + Knowledge kaybı. Etiketsiz
+alt parçalar ve dolgu (padding) kayba girmiyor (ignore index). CRF modelinde kayıp, dizinin negatif
+log-olasılığı.
+
+**25. Overfitting'i nasıl önledin?**
+Validation F1'e göre en iyi epoch seçimi (early stopping), dropout, ve DistilBERT için küçük öğrenme
+oranı + warm-up. Test setini yalnızca en sonda kullandım.
+
 ---
 
 ## Bölüm D: Son kontrol listesi (sunum günü)
 - [ ] Colab notebook bir kez baştan sona çalıştı, çıktılar duruyor.
-- [ ] Sunum PDF'i açık.
+- [ ] Sunum PDF'i açık (Backup slaytları 26–30 arasında).
 - [ ] VS Code'da şu dosyalar açık: `core/distilbert.py`, `core/bilstm.py`, `scripts/train_distilbert.py`
       (LoRA kısmı), `core/metrics.py`, `core/data.py` (`cv_split`).
 - [ ] Rapordaki dört araştırma sorusunu (RQ1–RQ4) ve kısa cevaplarını biliyorsun.
