@@ -1,0 +1,10 @@
+\begin{tabular}{l c cc cccc cc}
+\hline
+ & Token & \multicolumn{2}{c}{Acc.\ in gold spans} & \multicolumn{4}{c}{AUC (one-vs-rest)} & \multicolumn{2}{c}{Micro AUC} \\
+Model & acc. & skill & know. & skill B & skill I & know.\ B & know.\ I & skill & know. \\
+\hline
+BiLSTM & 0.943 & 0.539 & 0.594 & 0.954 & 0.921 & 0.969 & 0.948 & 0.986 & 0.996 \\
+DistilBERT & 0.956 & 0.657 & 0.714 & 0.975 & 0.958 & 0.988 & 0.970 & 0.991 & 0.998 \\
+DistilBERT-LoRA & 0.953 & 0.650 & 0.700 & 0.974 & 0.952 & 0.985 & 0.973 & 0.991 & 0.998 \\
+\hline
+\end{tabular}

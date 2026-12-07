@@ -22,7 +22,7 @@ from torch.utils.data import DataLoader  # noqa: E402
 
 from core.bilstm import (BiLSTMConfig, BiLSTMTagger, build_chars, collate_with_chars, predict_tags,  # noqa: E402
                          save_checkpoint)
-from core.data import Vocab, bilstm_encode, load_splits  # noqa: E402
+from core.data import Vocab, bilstm_encode, cv_split, load_splits  # noqa: E402
 from core.labels import HEADS  # noqa: E402
 from core.metrics import entity_scores  # noqa: E402
 from core.utils import pick_device, run_info, set_seed, write_json  # noqa: E402
@@ -42,6 +42,9 @@ p.add_argument("--clip", type=float, default=5.0)
 p.add_argument("--char-dim", type=int, default=0, help="> 0 adds a character BiLSTM (0 = original baseline)")
 p.add_argument("--char-hidden", type=int, default=25)
 p.add_argument("--crf", action="store_true", help="CRF per head instead of softmax")
+p.add_argument("--cv-fold", type=int, default=None,
+               help="cross-validation: train on the other folds of train+validation, report this held-out fold")
+p.add_argument("--cv-folds", type=int, default=5)
 p.add_argument("--seed", type=int, default=42)
 p.add_argument("--device", default="auto")
 p.add_argument("--limit-train", type=int, default=None, help="smoke test only")
@@ -53,6 +56,11 @@ device = pick_device(args.device)
 out = Path(args.out)
 ds = load_splits()
 train, val = ds["train"], ds["validation"]
+if args.cv_fold is not None:
+    # Fixed number of epochs and the LAST epoch is kept, so the held-out fold is only measured,
+    # never used to choose a checkpoint.
+    train, val = cv_split(ds, args.cv_fold, args.cv_folds, seed=42)
+    args.patience = 10**6
 if args.limit_train:
     train = train.select(range(min(args.limit_train, len(train))))
 if args.limit_val:
@@ -94,11 +102,15 @@ for epoch in range(1, args.epochs + 1):
         torch.nn.utils.clip_grad_norm_(model.parameters(), args.clip)
         optim.step()
         total, n = total + loss.item(), n + 1
+    if args.cv_fold is not None and epoch < args.epochs:  # CV: only the last epoch is measured
+        history.append({"epoch": epoch, "train_loss": total / n, "seconds": time.perf_counter() - t0})
+        print(f"epoch {epoch:2d} loss {total / n:.4f} ({time.perf_counter() - t0:.1f}s)", flush=True)
+        continue
     scores = entity_scores(gold_val, predict_tags(model, vocab, val["tokens"], device=device))
     row = {"epoch": epoch, "train_loss": total / n, "seconds": time.perf_counter() - t0,
            **{f"val_{k}_f1": v["f1"] for k, v in scores.items()}}
     history.append(row)
-    improved = scores["overall"]["f1"] > best_f1
+    improved = scores["overall"]["f1"] > best_f1 or args.cv_fold is not None
     if improved:
         best_f1, best_epoch, bad_epochs = scores["overall"]["f1"], epoch, 0
         save_checkpoint(out, model, vocab, extra={"epoch": epoch, "val_scores": scores, "seed": args.seed})

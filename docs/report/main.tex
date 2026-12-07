@@ -1,18 +1,16 @@
-% SkillLens final report: Springer LNCS skeleton.
-% Compile on Overleaf: create a project from Springer's "LNCS" template (it provides llncs.cls and
-% splncs04.bst), then upload this folder (main.tex, references.bib, architecture.tex, pseudocode.tex,
-% figures/, tables/). Check the exact template version and any page limit in the course guideline.
-%
-% The text was drafted with an AI assistant (Claude) at the author's request, after the course
-% instructor allowed AI use; see the "Use of AI tools" section. Remaining \yaz{...} items are for the
-% author. Numbers in tables/figures come from results/ and checkpoints/ (scripts/make_figures.py,
-% scripts/make_extra_tables.py).
+% SkillLens final report (Springer LNCS). Compile: pdflatex main, bibtex main, pdflatex main (x2), or on
+% Overleaf with Springer's LNCS template (llncs.cls, splncs04.bst) and this folder.
+% Section order follows the course instructions. Every number comes from results/ and checkpoints/
+% through docs/report/numbers.tex and docs/report/tables/ (scripts/report_numbers.py, make_figures.py,
+% make_extra_tables.py, aggregate_cv.py, analyze_tokens.py). A value printed as ?? is an experiment that
+% has not been run. The text was drafted with an AI assistant; see "Use of AI tools".
 \documentclass[runningheads]{llncs}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{amsmath}
+\usepackage{amssymb}
 \usepackage{xcolor}
 \usepackage{algorithm}
 \usepackage{algpseudocode}
@@ -21,148 +19,207 @@
 \usepackage{hyperref}
 
 \newcommand{\yaz}[1]{\textcolor{red}{\textbf{[YAZ:} #1\textbf{]}}}
+\input{numbers.tex}
 
 \begin{document}
 
-\title{SkillLens: Deep Learning-Based Developer Skill Assessment and Job Matching}
+\title{SkillLens: Benchmarking Recurrent and Parameter-Efficient Transformer Taggers for Skill
+Extraction from Job Ads}
 \titlerunning{SkillLens}
 \author{Rabia Demir (22092090028)}
 \authorrunning{R. Demir}
-\institute{\yaz{Bölüm, Üniversite, e-posta}}
+\institute{Department of Computer Engineering, Haliç University, Istanbul, Türkiye\\
+\email{22092090028@ogr.halic.edu.tr}\\
+Natural Language Processing course, instructor: Mohanad Y.\ S.\ Alayedi}
 \maketitle
 
 \begin{abstract}
-Requirements in job ads are written as free text, which makes it hard for developers to see which ads
-fit their profile and what they still need to learn. We compare two taggers for extracting Skill and
-Knowledge spans on the SkillSpan corpus of English job postings: a BiLSTM trained from scratch and a
-fine-tuned DistilBERT, with the same two-layer label representation and the same entity-level
-evaluation. On the test split DistilBERT reaches 0.538 $\pm$ 0.008 F1 over three seeds against
-0.395 $\pm$ 0.006 for the BiLSTM; adding a character encoder and a CRF raises the BiLSTM to 0.448 but
-does not close the gap. The BiLSTM is 2.8 times faster (2.2 vs.\ 6.2 ms median per sentence), but
-both are fast enough for interactive use. The selected model powers SkillLens, a web application that
-compares extracted requirements with a confirmed CV and a short technical quiz, explains every match
-and builds a learning roadmap with prerequisites. An ablation on the job catalog shows that the
-application's 66-skill dictionary, not the tagger, limits which requirements are matched; a
-Sentence-BERT fallback maps a few unmatched phrases. Matching weights between 0.4 and 0.6 give nearly
-the same rankings, but agreement with human judgement remains to be measured.
-\keywords{Skill extraction \and Sequence labelling \and BiLSTM \and DistilBERT \and Job matching}
+Job ads state their requirements as free text, so developers cannot easily see which ads fit their
+profile. We benchmark deep learning taggers that extract Skill and Knowledge spans from English job
+postings on the SkillSpan corpus: a BiLSTM trained from scratch, a BiLSTM with character features and a
+CRF, DistilBERT with full fine-tuning, DistilBERT with LoRA (parameter-efficient fine-tuning that trains
+\LORApct\% of the weights), and magnitude-pruned versions of the fine-tuned model. All models share one
+two-head label representation and one entity-level evaluation. Fully fine-tuned DistilBERT reaches
+\DBseed{} test F1 over three seeds against \BLseed{} for the BiLSTM and \CRFseed{} for the BiLSTM-CRF;
+LoRA reaches \LORAf{}. Five-fold cross-validation confirms the ranking (DistilBERT \CVDB{}, LoRA
+\CVLORA{}, BiLSTM \CVBL{}). We also report token accuracy, confusion matrices, ROC/AUC and a comparison
+with published SkillSpan results. The selected model powers SkillLens, an application that compares
+extracted requirements with a CV and a short quiz and builds a learning roadmap.
+\keywords{Skill extraction \and Sequence labelling \and DistilBERT \and LoRA \and Pruning \and BiLSTM}
 \end{abstract}
 
 % =====================================================================
-\section{Introduction}
-Job ads are the main place where employers state what they expect from software developers, but the
-requirements are written as free text. The same requirement appears in many forms (``Postgres'',
-``PostgreSQL'', ``relational databases''), it is often buried in long phrases (``design, implement and
-review APIs with clear contracts''), and technical knowledge is mixed with general abilities such as
-working in a team. A candidate who wants to know which ads fit their profile, and what to learn for the
-others, has to read and compare these texts by hand. Keyword search helps only when the candidate
-already knows the exact words an employer uses.
+\section{Introduction}\label{sec:intro}
+Job advertisements are the most direct statement of what employers expect from software developers,
+yet they are written for people, not for machines. A single posting mixes the company's story, the
+tasks of the role, the tools in use and the personal qualities the team hopes for, and it does so in
+free text with no fixed structure. The same requirement is expressed in many ways: ``Postgres'',
+``PostgreSQL'' and ``relational databases'' may all point to the same knowledge, while ``design,
+implement and review APIs with clear contracts'' hides a skill inside a long verb phrase. For a
+candidate this means that judging which ads fit their profile, and what to learn for the ones that do
+not yet fit, requires reading and comparing many texts by hand. Keyword search only helps when the
+candidate already knows the exact words an employer uses, and it cannot tell a required skill from a
+word that merely appears in the company description. Students and junior developers, who have the least
+experience in reading such texts, are the group that would profit most from an automatic reader that
+turns an ad into an explicit list of requirements.
 
 Extracting requirements automatically is a sequence labelling problem: every word of a sentence is
-marked as the beginning, inside or outside of a requirement span. Zhang et al.\ \cite{zhang2022skillspan}
-released SkillSpan, a corpus of English job postings annotated with two span types, \emph{Skill} and
-\emph{Knowledge}, which makes it possible to train and measure such taggers on real ads.
+labelled as the beginning, the inside or the outside of a requirement span, as in named entity
+recognition. The task is harder than classic entity recognition for three reasons. First, requirement
+spans are long and loosely bounded; a skill can cover ten words, and annotators may disagree on where
+it ends. Second, there are two kinds of requirements: \emph{knowledge}, a body of information such as a
+programming language or a tool, and \emph{skill}, the ability to apply knowledge to complete a task.
+The two types overlap, so a word can belong to both at the same time. Third, the language of job ads
+changes quickly with new tools and frameworks, so any fixed list of terms is soon out of date. Zhang et
+al.~\cite{zhang2022skillspan} released SkillSpan, a corpus of English job postings with separate Skill
+and Knowledge annotations, which makes it possible to train taggers for this task and to measure them
+on a shared test set. We use the publicly released part of this corpus throughout this work. A
+shared, public test set matters here, because it allows different models to be compared under the
+same conditions instead of on examples chosen by each author.
 
-This project asks one research question: \emph{on the same data, with the same task representation and
-the same evaluation, how accurately and how fast do a BiLSTM tagger trained from scratch and a
-fine-tuned DistilBERT model extract Skill and Knowledge spans from job ads?} Around the selected model
-we built SkillLens, a web application that compares the extracted requirements with a candidate's CV
-and with the results of a short technical quiz, explains every match, and turns the gaps into an
-ordered learning roadmap.
+Two families of neural taggers are available. Recurrent networks such as the bidirectional LSTM read a
+sentence in both directions and have long been the standard for sequence labelling; they are small,
+fast and can be trained from scratch on a laptop. Pretrained transformers such as BERT and its distilled
+version DistilBERT bring knowledge learned from large unlabelled corpora and usually reach higher
+accuracy after fine-tuning, but they are larger and slower, and fine-tuning all of their weights costs
+memory and storage for every new task. Adaptation techniques address this cost. Parameter-efficient
+fine-tuning (PEFT) methods such as adapters~\cite{houlsby2019adapters} and Low-Rank Adaptation
+(LoRA)~\cite{hu2022lora} freeze the pretrained weights and train only a small number of added
+parameters, while pruning~\cite{han2015pruning} removes weights from a trained model to make it
+smaller. Whether these techniques keep the accuracy of full fine-tuning on a span-level task with long,
+overlapping spans is not obvious and has to be measured, because most published results concern
+sentence classification or short entities. For a project trained on a single laptop GPU with 4 GB of
+memory these costs are real constraints, so the question of how much accuracy each technique keeps is a
+practical one as well as a scientific one, and its answer decides which model can be deployed.
 
-Section~\ref{sec:contrib} lists the contributions and Section~\ref{sec:related} the related work.
-Section~\ref{sec:method} describes the data, the models, the evaluation protocol and the application.
-Section~\ref{sec:results} reports the measured results and additional analyses, and
-Section~\ref{sec:concl} answers the research question and states the limitations.
+This work benchmarks these options under identical conditions. On the same SkillSpan splits, with the
+same two-head label representation and the same entity-level metric, we train a BiLSTM from scratch, a
+stronger BiLSTM with a character encoder and a conditional random field, DistilBERT with full
+fine-tuning, and DistilBERT with LoRA, and we prune the fine-tuned DistilBERT at several sparsity
+levels without retraining. Beyond entity-level precision, recall and F1 we report token-level accuracy,
+confusion matrices and ROC curves, inference latency, the number of trained parameters and memory, the
+variation over three random seeds, and a five-fold cross-validation over the training data. We then
+compare our numbers with the results published for SkillSpan. Finally, we use the selected model inside
+SkillLens, a web application that compares the extracted requirements with a candidate's confirmed CV
+and with a short technical quiz, explains every match, and turns the gaps into an ordered learning
+roadmap with prerequisites and free courses. All experiments can be re-run in a Google Colab notebook.
+Because every model is trained and measured by the same code, differences in the results can be
+attributed to the models and techniques rather than to differences in preprocessing or scoring.
+
+The main findings are as follows. Full fine-tuning of DistilBERT gives the best test F1, and its
+advantage over the recurrent models is stable across seeds and across cross-validation folds. LoRA
+reaches a large part of that accuracy while training \LORApct\% of the parameters, which makes it an
+attractive option when many task-specific models must be stored. Skill spans remain much harder than
+Knowledge spans for every model, and boundary errors are the most common error of the best model.
+Magnitude pruning shows that a sizeable share of the fine-tuned weights can be removed without
+retraining before the accuracy drops, and the Skill head is the first part of the model to break. In the
+application, the main limit turned out to be the size of the skill vocabulary rather than the tagger. The
+rest of the paper is organised as follows. Section~\ref{sec:related} reviews related work and
+Section~\ref{sec:problem} states the problem and the research questions. Section~\ref{sec:contrib}
+lists the contributions, and Section~\ref{sec:method} describes the data, the models, the adaptation
+techniques, the evaluation protocol and the application. Section~\ref{sec:results} presents and
+discusses the results, Section~\ref{sec:compare} compares them with existing work, and
+Section~\ref{sec:concl} concludes and lists the limitations.
 
 % =====================================================================
-\section{Contribution}\label{sec:contrib}
+\section{Related Works}\label{sec:related}
+\textbf{Skill extraction from job ads.} Zhang et al.~\cite{zhang2022skillspan} introduced SkillSpan.
+Following the ESCO terminology, knowledge is a body of information and a skill is the ability to apply
+knowledge to complete tasks; because a span may be both, the two types are annotated as separate
+layers. Only the postings whose licence allows it (HOUSE and TECH) are public; we use exactly these
+splits. The authors fine-tune BERT-base and domain-adapted variants (JobBERT, JobSpanBERT) in single-
+and multi-task settings. Zhang et al.~\cite{zhang2023escoxlmr} later pre-trained ESCOXLM-R on the ESCO
+taxonomy and reported improved results on SkillSpan among other job-market datasets.
+
+\textbf{Recurrent sequence labelling.} LSTMs~\cite{hochreiter1997lstm} and bidirectional
+LSTMs~\cite{graves2005bilstm} combine left and right context and were the standard neural tagger before
+transformers. Huang et al.~\cite{huang2015bilstmcrf} added a CRF that scores label transitions jointly,
+and Lample et al.~\cite{lample2016ner} added character-level word representations.
+
+\textbf{Pretrained transformers and adaptation.} BERT~\cite{devlin2019bert} is pretrained on unlabelled
+text and fine-tuned with a small output layer. DistilBERT~\cite{sanh2019distilbert} is a smaller BERT
+obtained by knowledge distillation; its authors report it is 40\% smaller and 60\% faster while keeping
+most of BERT's language understanding. Adapters~\cite{houlsby2019adapters} insert small bottleneck
+layers and train only those, and LoRA~\cite{hu2022lora} adds trainable low-rank matrices to frozen
+weight matrices; both belong to parameter-efficient fine-tuning, implemented in the PEFT
+library~\cite{mangrulkar2022peft}. Han et al.~\cite{han2015pruning} showed that many weights of trained
+networks can be removed by magnitude pruning. We use Hugging Face Transformers~\cite{wolf2020transformers}
+and PyTorch~\cite{paszke2019pytorch}.
+
+\textbf{Evaluation.} Spans are encoded with the BIO scheme~\cite{ramshaw1995chunking} and evaluated at
+entity level as in the CoNLL shared tasks~\cite{tjongkimsang2003conll}. ROC analysis~\cite{fawcett2006roc}
+summarises the trade-off between true and false positives of a scoring classifier, and k-fold
+cross-validation~\cite{kohavi1995cv} estimates how much a result depends on the particular data split.
+Sentence-BERT~\cite{reimers2019sbert} provides sentence embeddings, which the application uses to map
+extracted phrases to skill names.
+
+% =====================================================================
+\section{Problem Statement}\label{sec:problem}
+Given a sentence $x = (w_1, \dots, w_n)$ from a job ad, the task is to predict two label sequences
+$y^{S}, y^{K} \in \{\mathrm{O}, \mathrm{B}, \mathrm{I}\}^n$, one for Skill and one for Knowledge spans.
+The two sequences are independent, so a word may be inside a Skill span and a Knowledge span at the same
+time. A predicted span counts as correct only if its sentence, start, end and type equal a gold span
+(exact entity-level match). We study four research questions:
+\begin{description}
+\item[RQ1] On the same data and evaluation, how accurately and how fast does a fine-tuned DistilBERT
+extract Skill and Knowledge spans compared with a BiLSTM trained from scratch, and does a stronger
+recurrent baseline (character encoder + CRF) close the gap?
+\item[RQ2] How much accuracy does parameter-efficient fine-tuning (LoRA) keep compared with full
+fine-tuning, and what does it save in trained parameters, time and memory?
+\item[RQ3] How robust is the fine-tuned model to magnitude pruning without retraining?
+\item[RQ4] Are the results stable across random seeds and across cross-validation folds, and how do
+they compare with published results on SkillSpan?
+\end{description}
+On the application side, the problem is to turn the extracted requirements of an ad into an explainable
+comparison with a candidate's evidence (confirmed CV skills and quiz results) and an ordered learning
+plan for the gaps.
+
+% =====================================================================
+\section{Contributions}\label{sec:contrib}
 \begin{enumerate}
-\item \textbf{A controlled model comparison.} A BiLSTM and a DistilBERT tagger are trained on the same
-SkillSpan splits, with the same two-head output (one O/B/I layer for Skill and one for Knowledge, so a
-word may belong to both), and are measured with the same entity-level metric and the same latency
-protocol over three seeds. A third variant, BiLSTM with a character encoder and a CRF, checks whether
-the gap is caused by a weak baseline.
-\item \textbf{An honest look at what the model adds in the application.} An ablation on the job catalog
-compares the skills found by the model with those found by the skill dictionary alone. It showed that
-the dictionary limited the model's contribution, which led to a Sentence-BERT fallback that maps
-unmatched model phrases to skill names.
-\item \textbf{Explainable matching with separate evidence.} Requirements are matched against the
-confirmed CV and against quiz results separately; every skill gets a status (CV and quiz, CV only,
-quiz only, weak quiz, missing) and the scores are simple ratios the user can check.
-\item \textbf{A learning roadmap with prerequisites,} ordered so that a topic never comes before the
-topics it depends on, each step with free courses.
-\item \textbf{A working prototype:} a FastAPI backend and a bilingual (English/Turkish) web interface,
-job import from Greenhouse and Lever, an admin page and 89 automated tests.
+\item \textbf{A controlled benchmark} of five taggers (BiLSTM, BiLSTM-CRF, DistilBERT with full
+fine-tuning, DistilBERT with LoRA, pruned DistilBERT) on the same splits, label representation and
+metric, with three seeds and five-fold cross-validation.
+\item \textbf{A measured view of adaptation techniques} for long, overlapping spans: accuracy against
+trained parameters, training time and memory for LoRA, and an accuracy--sparsity curve for pruning.
+\item \textbf{Diagnostics beyond F1}: token accuracy, confusion matrices, ROC/AUC, error types and a
+per-source (TECH/HOUSE) analysis.
+\item \textbf{A comparison with published SkillSpan results}, with the differences in setting stated.
+\item \textbf{An application} (SkillLens) that uses the selected model with explainable CV and quiz
+evidence and a prerequisite-aware roadmap, and a Colab notebook that reproduces the experiments.
 \end{enumerate}
 
 % =====================================================================
-\section{Similar Studies}\label{sec:related}
-\textbf{Skill extraction.} Zhang et al.\ \cite{zhang2022skillspan} introduced SkillSpan, English job
-postings annotated at span level. Following the ESCO terminology, \emph{knowledge} is a body of
-information (for example a programming language or a tool) and a \emph{skill} is the ability to apply
-knowledge to complete tasks. Because a span may be both, the two types are annotated as separate
-layers. The authors report that only the postings whose licence allows it (the HOUSE and TECH sources)
-are released; we use exactly these public splits. Their baselines are pretrained transformer encoders
-fine-tuned for span tagging.
-
-\textbf{Recurrent sequence labelling.} LSTMs \cite{hochreiter1997lstm} read a sentence word by word, and
-bidirectional LSTMs \cite{graves2005bilstm} combine left and right context, which made them the standard
-neural tagger before transformers. Huang et al.\ \cite{huang2015bilstmcrf} added a CRF layer that scores
-label transitions jointly, and Lample et al.\ \cite{lample2016ner} added character-level word
-representations and pretrained word embeddings. Our main BiLSTM is deliberately simple (word embeddings
-learned from the training split, softmax per word); the character encoder and CRF of
-\cite{lample2016ner} are tested as a separate variant. Pretrained word embeddings were not used.
-
-\textbf{Transformers.} BERT \cite{devlin2019bert} is pretrained on large unlabelled text and fine-tuned
-for a task with a small output layer. DistilBERT \cite{sanh2019distilbert} is a smaller BERT trained by
-knowledge distillation; its authors report it is 40\% smaller and 60\% faster while keeping most of
-BERT's language understanding. This made it a fit for a laptop GPU and for an interactive application.
-We use the Hugging Face Transformers library \cite{wolf2020transformers} and PyTorch
-\cite{paszke2019pytorch}.
-
-\textbf{Sentence embeddings.} Sentence-BERT \cite{reimers2019sbert} produces sentence vectors whose
-cosine similarity reflects meaning, which is cheaper than comparing pairs with a cross-encoder. We use a
-small Sentence-BERT model only to map extracted phrases to the closest skill name.
-
-\textbf{Representation and evaluation.} Spans are encoded with the BIO scheme \cite{ramshaw1995chunking}
-and evaluated at entity level as in the CoNLL shared tasks \cite{tjongkimsang2003conll}: a predicted span
-counts only if both boundaries and its type match a gold span.
-
-% =====================================================================
-\section{Methodology}\label{sec:method}
-Figure~\ref{fig:arch} shows the two parts of the system. Offline, both taggers are trained on the
-SkillSpan training split, the checkpoint with the best validation F1 is kept, and the models are
-compared once on the test split. Online, the selected checkpoint reads job ads and returns requirement
-spans with character offsets; these are mapped to canonical skills and compared with the skills the
-user confirmed from their CV and with their quiz results. The match result feeds the learning roadmap.
+\section{Proposed Methodology}\label{sec:method}
+Figure~\ref{fig:pipeline} shows the benchmark pipeline. SkillSpan sentences are encoded once into two
+BIO layers; each model is trained on the training split and its best epoch is chosen on the validation
+split; the selected checkpoints are measured once on the test split with the same evaluation code, and
+additionally with three seeds and with five-fold cross-validation. The best model is then used by the
+application (Fig.~\ref{fig:arch}).
 
 \begin{figure}[t]
 \centering
-\resizebox{\textwidth}{!}{\input{architecture.tex}}
-\caption{SkillLens architecture: offline training and evaluation of both taggers (top) and the
-online application (bottom). The selected checkpoint is used by the requirement extractor.}
-\label{fig:arch}
+\resizebox{\textwidth}{!}{\input{pipeline.tex}}
+\caption{Benchmark pipeline: data preparation, models and adaptation techniques (full fine-tuning, LoRA,
+pruning), evaluation, and use of the selected model.}
+\label{fig:pipeline}
 \end{figure}
 
 \subsection{Data}
 We use the SkillSpan release on Hugging Face (\texttt{jjzha/skillspan}) with its train, validation and
 test splits (Table~\ref{tab:data}). Each sentence has a token list, one BIO sequence for Skill, one for
-Knowledge, and its source (TECH or HOUSE). Token and label lengths match in all splits. In 97 training
-sentences at least one token lies inside both a Skill and a Knowledge span, so a single five-label BIO
-sequence would lose information; we keep the two layers and give each model two output heads. The
-dataset card lists the CC BY 4.0 licence, and the paper states that the TECH postings come from Stack
-Overflow under CC BY-SA. The data is downloaded at training time and not redistributed.
+Knowledge, and its source (TECH or HOUSE). In 97 training sentences at least one token lies inside both
+a Skill and a Knowledge span, so a single five-label BIO sequence would lose information; every model
+therefore has two output heads. The data is downloaded at training time and not redistributed.
 
 \begin{table}[t]
 \centering
-\caption{SkillSpan splits used in this work (sentences and span counts, measured by
-\texttt{scripts/inspect\_skillspan.py}). Overlap = sentences where a token is inside both a Skill
-and a Knowledge span.}
+\caption{SkillSpan splits (sentences and spans, \texttt{scripts/inspect\_skillspan.py}). Overlap =
+sentences where a token is inside both a Skill and a Knowledge span.}
 \label{tab:data}
 \begin{tabular}{lrrrrr}
 \toprule
-Split & Sentences & Skill spans (B) & Knowledge spans (B) & Overlap sent. & Max length \\
+Split & Sentences & Skill spans & Knowledge spans & Overlap sent. & Max length \\
 \midrule
 Train & 4800 & 2221 & 2969 & 97 & 748 \\
 Validation & 3174 & 1070 & 1093 & 25 & 80 \\
@@ -172,146 +229,134 @@ Test & 3569 & 1090 & 1174 & 12 & 149 \\
 \end{table}
 
 \subsection{Models}
-\textbf{BiLSTM.} Words are lower-cased and looked up in a vocabulary built from the training split only
-(words seen at least twice; others map to \texttt{<unk>}). A 100-dimensional embedding feeds a
-two-layer bidirectional LSTM with 128 units per direction. Sentences are packed by length so that the
-backward direction never reads padding. Two linear layers, one per head, predict O/B/I for every word.
+\textbf{BiLSTM.} Words are lower-cased and looked up in a vocabulary built from the training split
+(words seen at least twice; others map to \texttt{<unk>}). A 100-dimensional embedding feeds a two-layer
+bidirectional LSTM with 128 units per direction; sentences are packed by length so the backward
+direction never reads padding. Two linear layers, one per head, predict O/B/I for every word.
 
-\textbf{DistilBERT.} \texttt{distilbert-base-cased} is used because casing carries meaning in
-technical terms (C\#, SQL, iOS). Words are split into subwords; only the first subword of each word
-carries the label, and the other subwords and the special tokens are excluded from the loss. Sentences
-longer than the model limit are cut into consecutive word windows and the predictions are put back at
-the original word positions. Two linear heads sit on top of the encoder.
+\textbf{BiLSTM-CRF.} Following Lample et al.~\cite{lample2016ner}, a character BiLSTM (25-dimensional
+character embeddings, 25 units per direction) is concatenated to each word embedding, and a linear-chain
+CRF per head is trained with the sentence log-likelihood and decoded with Viterbi. The CRF code is
+unit-tested against brute-force enumeration of all label sequences.
 
-For both models the loss is the sum of the two heads' cross-entropy losses. Settings are given in
-Table~\ref{tab:hparams}.
+\textbf{DistilBERT.} \texttt{distilbert-base-cased} is used because casing carries meaning in technical
+terms (C\#, SQL, iOS). Only the first subword of each word carries the label; the other subwords and the
+special tokens are excluded from the loss. Sentences longer than the model limit are cut into
+consecutive word windows whose predictions are put back at the original positions. Two linear heads sit
+on top of the encoder, and the loss is the sum of the two heads' cross-entropy losses.
 
-\textbf{BiLSTM-CRF variant.} To test whether the comparison is fair to the recurrent model, we added
-the two components of Lample et al.\ \cite{lample2016ner} as options of the same code: a character
-BiLSTM (25-dimensional character embeddings, 25 units per direction) whose final states are
-concatenated to each word embedding, and a linear-chain CRF per head, trained with the sentence
-log-likelihood and decoded with Viterbi. All other settings equal the BiLSTM column of
-Table~\ref{tab:hparams}. The CRF's likelihood and decoding are unit-tested against brute-force
-enumeration of all label sequences.
+\subsection{Adaptation techniques}
+\textbf{Full fine-tuning.} All \DBparams{} weights of DistilBERT and the two heads are updated with
+AdamW (learning rate $5\cdot10^{-5}$, weight decay 0.01, 10\% warm-up, mixed precision).
+
+\textbf{LoRA (PEFT).} The pretrained weights are frozen. For every attention projection $W \in
+\mathbb{R}^{d\times d}$ (query, key, value and output, $d{=}768$) LoRA~\cite{hu2022lora} adds a
+trainable update $\Delta W = \frac{\alpha}{r} BA$ with $B \in \mathbb{R}^{d\times r}$, $A \in
+\mathbb{R}^{r\times d}$, rank $r{=}8$ and $\alpha{=}16$; $B$ starts at zero so training begins from the
+pretrained model. The two task heads are trained fully. Only \LORAtrainable{} parameters
+(\LORApct\% of the model) receive gradients; we use a higher learning rate ($5\cdot10^{-4}$), as is
+usual for LoRA. After training the update is merged into $W$, so the saved model has the same size and
+inference cost as a normally fine-tuned one. The PEFT library~\cite{mangrulkar2022peft} provides the
+implementation.
+
+\textbf{Magnitude pruning.} After full fine-tuning, the weights of all linear layers of the encoder are
+ranked by absolute value across the whole encoder, and the smallest 30, 50, 70 or 90\% are set to zero
+(global unstructured L1 pruning~\cite{han2015pruning}) without retraining. The pruned models are
+evaluated with the same code.
+
+Table~\ref{tab:hparams} lists the remaining settings. Algorithm~\ref{alg:train} summarises training and
+model selection; Algorithms~\ref{alg:extract}--\ref{alg:roadmap} describe how the application uses the
+selected model.
 
 \begin{table}[t]
 \centering
-\caption{Training settings (from \texttt{run\_info.json} of each run). Both use seed 42 and keep the
-epoch with the best validation F1.}
+\caption{Training settings. Every run keeps the epoch with the best validation F1.}
 \label{tab:hparams}
 \resizebox{\textwidth}{!}{%
-\begin{tabular}{lll}
+\begin{tabular}{llll}
 \toprule
- & BiLSTM & DistilBERT \\
+ & BiLSTM (+CRF) & DistilBERT, full FT & DistilBERT + LoRA \\
 \midrule
-Encoder & embedding 100, BiLSTM $2\times128$ & \texttt{distilbert-base-cased} \\
-Heads & 2 linear (Skill, Knowledge), O/B/I & 2 linear (Skill, Knowledge), O/B/I \\
-Optimiser & Adam, lr $10^{-3}$, clip 5 & AdamW, lr $5\cdot10^{-5}$, wd 0.01, warm-up 10\%, clip 1 \\
-Batch / dropout & 32 / 0.3 & 16 / 0.1 \\
-Max. epochs / patience & 30 / 5 & 10 / 3 \\
-Other & vocab from train, min freq.\ 2 & fp16; train windows 256, inference 512 subwords \\
+Trained parameters & all (1.1M) & all (\DBparams) & \LORAtrainable{} (\LORApct\%) \\
+Optimiser & Adam, lr $10^{-3}$, clip 5 & AdamW, lr $5\cdot10^{-5}$, wd 0.01 & AdamW, lr $5\cdot10^{-4}$, wd 0.01 \\
+Schedule & constant & linear, 10\% warm-up & linear, 10\% warm-up \\
+Batch / dropout & 32 / 0.3 & 16 / 0.1 & 16 / 0.1 (LoRA dropout 0.1) \\
+Max.\ epochs / patience & 30 / 5 & 10 / 3 & 15 / 3 \\
+Other & vocab from train, min freq.\ 2 & fp16, windows of 256 subwords & $r{=}8$, $\alpha{=}16$, q/k/v/out \\
 \bottomrule
 \end{tabular}}
 \end{table}
 
+\begin{algorithm}[t]
+\caption{Training, selection and evaluation of one tagger}\label{alg:train}
+\begin{algorithmic}[1]
+\Require training set $D_{tr}$, validation set $D_{va}$, test set $D_{te}$, model $M$, technique $\tau \in \{\textsc{Full}, \textsc{LoRA}\}$
+\State encode every sentence as words + two BIO layers (Skill, Knowledge)
+\If{$\tau = \textsc{LoRA}$} freeze the encoder; add $BA$ to $W_q, W_k, W_v, W_o$ ($B \gets 0$) \EndIf
+\State $best \gets -1$
+\For{epoch $= 1 \dots E$}
+  \For{each mini-batch} \State $\mathcal{L} \gets \mathcal{L}_{CE}(\text{Skill}) + \mathcal{L}_{CE}(\text{Knowledge})$; update the trainable weights \EndFor
+  \State $F \gets$ entity-level F1 of $M$ on $D_{va}$
+  \If{$F > best$} \State $best \gets F$; save $M$ (LoRA: merge $W \gets W + \frac{\alpha}{r}BA$ first) \EndIf
+  \If{no gain for $p$ epochs} \textbf{break} \EndIf
+\EndFor
+\State evaluate the saved $M$ once on $D_{te}$: P/R/F1, token accuracy, confusion matrix, ROC, latency
+\State \textbf{optional:} prune the smallest $s\%$ of encoder weights and evaluate again
+\end{algorithmic}
+\end{algorithm}
+
 \subsection{Evaluation protocol}
-\textbf{Accuracy.} We report entity-level precision, recall and F1 per type and micro-averaged over both
-types. A predicted span is correct only if its sentence, start, end and type match a gold span. The
-metric code is our own because the two layers overlap; its results are tested against seqeval
-\cite{nakayama2018seqeval} on single layers. Model selection uses validation F1 only; the test split is
-used once per checkpoint by a shared evaluation script, so both models are measured by the same code.
-The main run uses seed 42; seeds 13 and 7 repeat training and evaluation to measure variance.
+\textbf{Entity-level scores.} We report precision, recall and F1 per span type and micro-averaged over
+both types; a predicted span is correct only if sentence, start, end and type match. Our metric code is
+tested against seqeval~\cite{nakayama2018seqeval} on single layers.
 
-\textbf{Speed.} Latency is the time from words in to word labels out for one sentence (batch size 1),
-including vocabulary lookup or subword tokenisation and decoding, on 500 test sentences after 20
-warm-up runs, on one RTX 3050 Ti Laptop GPU, with GPU synchronisation before and after each call. We
-report the median and the 90th percentile.
+\textbf{Token-level scores.} For every word the models give a probability for O, B and I in each head.
+We report token accuracy (overall and on words inside gold spans, because O dominates), confusion
+matrices of gold against predicted labels, and one-vs-rest ROC curves with their area (AUC) for each
+label, computed from these probabilities~\cite{fawcett2006roc}.
 
-\textbf{Errors.} Every test error is classified as a false positive (no overlapping gold span), a false
-negative (no overlapping prediction) or a boundary error (overlapping span with different limits).
+\textbf{Stability.} The main run uses seed 42; seeds 13 and 7 repeat training and testing. For five-fold
+cross-validation~\cite{kohavi1995cv}, the 7,974 train and validation sentences are pooled, shuffled with
+a fixed seed and split into five folds of 1,595 sentences; each model is trained on four folds for a fixed
+number of epochs (its selected epoch in the main run) and measured on the fifth. The held-out fold is
+never used to choose a checkpoint, and the test split is not used.
 
-\textbf{Additional analyses.} Scores are also computed separately for TECH and HOUSE ads, and for a
-dictionary-only baseline that tags every match of the application's skill dictionary (66 skills) as a
-Knowledge span. These use the saved test predictions and do not retrain anything.
+\textbf{Efficiency.} Latency is the time from words in to labels out for one sentence (batch size 1,
+500 test sentences after 20 warm-up runs, including tokenisation and decoding) on one RTX 3050 Ti Laptop
+GPU. We also report trained parameters, training time and peak GPU memory.
 
-\subsection{Application: CV, quiz, matching and roadmap}
-\textbf{Requirement extraction} (Algorithm~\ref{alg:extract}). A job ad is split into sentences and
-words with character offsets, tagged by the selected model, and each span is named with the skill
-dictionary (66 canonical skills with aliases, e.g.\ ``JS'' and ``JavaScript''). Spans the dictionary
-cannot name are embedded with Sentence-BERT (\texttt{all-MiniLM-L6-v2}) and mapped to the skill of the
-most similar alias if the cosine similarity is at least 0.75; such matches are labelled in the
-interface with their similarity. Dictionary hits the model missed are added but flagged.
+\textbf{Reproducibility.} All experiments are scripts in the repository and can be run end to end in
+the Colab notebook \texttt{notebooks/SkillLens\_Colab.ipynb} (Section~\ref{sec:dataset}).
 
-\textbf{CV.} The user uploads a text-based PDF or pastes the CV; pasted text is scanned as soon as the
-user stops typing. Skills are found with the dictionary, not with the job-ad model, because the model
-was trained and evaluated only on job ads; its accuracy on CVs is unknown. The skills are listed in
-groups (languages, frameworks, databases, data, DevOps, concepts), each with the CV line in which it was
-found, and the user removes wrong ones before confirming. Skills cannot be typed in by hand, so every
-CV skill has a line of the CV as evidence. The CV is not stored.
-
-\textbf{Quiz.} The question bank has 225 multiple-choice questions on five topics (Python, C\#, SQL,
-object-oriented programming, algorithms), 45 per topic, at three levels (junior, mid, senior). Options
-are shuffled per session and the correct answers stay on the server until the quiz is submitted.
-The questions and their level labels were written with the AI assistant for this project (see the
-statement at the end). The loader and unit tests check their format (a valid answer index, unique ids, at
-least 15 questions per topic and level), but the questions were neither reviewed by an independent expert nor tried with test
-takers, so the levels are the writer's judgement and the quiz is a rough signal, not a validated test.
-
-\textbf{Matching} (Algorithm~\ref{alg:match}). For a job with skill set $J$, CV coverage is the share of
-$J$ in the confirmed CV; quiz performance is the mean quiz ratio over the job's topics that were tested;
-the combined score is $0.5\cdot$CV coverage $+\,0.5\cdot$quiz performance, or CV coverage alone if no
-topic was tested, which is stated to the user. A topic below 60\% counts as weak evidence. The two
-constants were set by hand; Section~\ref{sec:results} measures how much they matter.
-
-\textbf{Roadmap} (Algorithm~\ref{alg:roadmap}). Weak and missing skills are mapped to 24 learning
-topics connected by prerequisite edges (checked to be acyclic); the steps are ordered so that every
-prerequisite the user does not already show comes first, and each step lists free courses.
-
-\textbf{Job sources.} Ten demo ads ship with the app, users can paste an ad, and public boards can be
-imported from the Greenhouse and Lever job APIs, on request or on a schedule. A company board also
-contains non-technical roles; an imported ad in which the model finds no technical skill at all is kept
-in the database but not offered to users. Of the 15 ads imported from one public board, 9 (sales and
-recruiting roles) were hidden this way.
-
-\textbf{Interface.} The proposal planned a Streamlit interface. We replaced it with a FastAPI backend
-and a plain HTML/JavaScript frontend served by the same process, for three reasons: the same API is used
-by the interface and by the tests, so every user-facing feature is tested over HTTP; the interface needs
-per-character highlighting of model spans and a multi-step flow with state, which is awkward in
-Streamlit's rerun-on-every-change model; and one process is simpler to install and demonstrate.
+\subsection{Application}
+\begin{figure}[t]
+\centering
+\resizebox{\textwidth}{!}{\input{architecture.tex}}
+\caption{SkillLens: offline training and evaluation (top) and the online application (bottom).}
+\label{fig:arch}
+\end{figure}
+The selected checkpoint reads a job ad (Algorithm~\ref{alg:extract}); each span is named with a skill
+dictionary of 66 canonical skills with aliases, and spans the dictionary cannot name are mapped with
+Sentence-BERT to the most similar skill if the cosine similarity is at least 0.75. CV skills come from
+the dictionary, each with the CV line it was found in, and the user removes wrong ones. A quiz bank of
+225 questions on five topics at three levels measures knowledge; it was written with the AI assistant
+and is not a validated test. Matching (Algorithm~\ref{alg:match}) combines CV coverage and quiz
+performance with weights 0.5/0.5, and the roadmap (Algorithm~\ref{alg:roadmap}) orders the gaps by
+prerequisites. A FastAPI backend serves the model and a bilingual web interface.
 
 \input{pseudocode.tex}
 
 % =====================================================================
-\section{Results}\label{sec:results}
+\section{Results and Discussion}\label{sec:results}
 
+\subsection{Main comparison on the test split (RQ1)}
 \begin{table}[t]
 \centering
-\caption{Entity-level precision, recall and F1 on the SkillSpan test split (3,569 sentences).}
+\caption{Entity-level precision, recall and F1 on the SkillSpan test split (\testsents{} sentences),
+seed 42.}
 \label{tab:scores}
 \resizebox{\textwidth}{!}{\input{tables/test_scores.tex}}
 \end{table}
-
-\begin{table}[t]
-\centering
-\caption{Model size, selected epoch and inference latency per sentence (batch size 1, 500 test
-sentences after 20 warm-up runs, including tokenisation and decoding; RTX 3050 Ti Laptop GPU).}
-\label{tab:eff}
-\input{tables/efficiency.tex}
-\end{table}
-
-\begin{table}[t]
-\centering
-\caption{Test scores over three training seeds (42, 13, 7): mean $\pm$ standard deviation. Each seed
-selects its own checkpoint on validation F1. Produced by \texttt{scripts/aggregate\_seeds.py}.}
-\label{tab:seeds}
-\input{tables/seed_scores.tex}
-\end{table}
-
-Across the three seeds (Table~\ref{tab:seeds}) the overall F1 of each model moves by about one point
-(BiLSTM 0.388--0.400, DistilBERT 0.530--0.544), while the gap between the models is 0.143 on average.
-The lowest DistilBERT seed is still 0.13 above the best BiLSTM seed, so the ranking of the two models
-does not depend on the seed. Three seeds are too few for a formal significance test, so we report the
-spread rather than a p-value.
 
 \begin{figure}[t]
 \centering
@@ -321,6 +366,157 @@ spread rather than a p-value.
 \label{fig:f1}
 \end{figure}
 
+DistilBERT is better on every measure (Table~\ref{tab:scores}): overall F1 \DBf{} against \BLf{} for the
+BiLSTM, with higher precision (\DBp{} vs.\ \BLp) and a larger gain in recall (\DBr{} vs.\ \BLr). The gap
+is largest for Skill spans (\DBskill{} vs.\ \BLskill), where the BiLSTM finds only about a quarter of
+the gold spans. For both models Skill spans are much harder than Knowledge spans (Fig.~\ref{fig:f1}).
+Knowledge spans are mostly short names of tools and languages; Skill spans are long verb phrases whose
+exact limits are hard to agree on, and an entity-level metric gives no credit for a span that is almost
+right. DistilBERT reaches its best validation F1 at epoch \DBepoch, the BiLSTM keeps improving until
+epoch 22.
+
+\begin{table}[t]
+\centering
+\caption{Model size, selected epoch and inference latency per sentence.}
+\label{tab:eff}
+\input{tables/efficiency.tex}
+\end{table}
+
+\textbf{Speed.} The BiLSTM is about 60 times smaller and 2.8 times faster (\BLms{} vs.\ \DBms{} ms
+median per sentence, Table~\ref{tab:eff}). Both are fast enough for an application that reads each ad
+once and caches the result, so the application uses the more accurate DistilBERT.
+
+\begin{table}[t]
+\centering
+\caption{BiLSTM with a character BiLSTM and a CRF per head, evaluated in the same run as the two original
+models: mean $\pm$ std over seeds 42, 13, 7; last column median latency in ms.}
+\label{tab:crf}
+\resizebox{\textwidth}{!}{\input{tables/crf_scores.tex}}
+\end{table}
+
+\textbf{A stronger recurrent baseline.} Adding a character encoder and a CRF (Table~\ref{tab:crf})
+raises the BiLSTM from \BLseed{} to \CRFseed{} F1. Most of the gain is on Skill spans, where joint
+decoding of label transitions keeps long spans together. The variant closes about 37\% of the gap to
+DistilBERT but does not change the ranking; its Python Viterbi decoder also makes it slower.
+
+\subsection{Token accuracy, confusion matrices and ROC}
+\begin{table}[t]
+\centering
+\caption{Token-level accuracy and one-vs-rest AUC on the test split, from the per-word probabilities.}
+\label{tab:token}
+\resizebox{\textwidth}{!}{\input{tables/token_metrics.tex}}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/confusion.pdf}
+\caption{Confusion matrices (rows: gold label, columns: predicted label; row-normalised, counts in
+brackets) for the Skill and Knowledge heads on the test split.}
+\label{fig:confusion}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/roc.pdf}
+\caption{ROC curves (one-vs-rest) for the B and I labels of each head; AUC in the legend.}
+\label{fig:roc}
+\end{figure}
+
+Token accuracy is high for every model (Table~\ref{tab:token}: DistilBERT \DBacc, LoRA \LORAacc, BiLSTM
+\BLacc) because most words are outside any span; it hides the differences that matter. On words that
+are inside a gold span, accuracy drops to \DBaccspan{} for DistilBERT and \BLaccspan{} for the BiLSTM
+(mean of both heads), which is a much clearer picture of the task's difficulty. The confusion matrices
+(Fig.~\ref{fig:confusion}) show where the errors go: for every model the most frequent error is a span
+word predicted as O, and confusions between B and I are rare. This means the models mostly miss words
+of a requirement rather than mislabel its start; for Skill spans DistilBERT labels 63\% of the B words
+and 67\% of the I words correctly, against 44\% and 57\% for the BiLSTM. The ROC curves
+(Fig.~\ref{fig:roc}) are computed from the per-word probabilities and are independent of the argmax
+decision. All AUC values are high (Skill-B: DistilBERT \DBaucskillB, LoRA \LORAaucskillB, BiLSTM
+\BLaucskillB), again because O words are easy to separate; the differences are visible at low false
+positive rates, where DistilBERT and LoRA reach a clearly higher true positive rate than the BiLSTM.
+The I label of the Skill head has the lowest AUC for every model, which matches the boundary problem
+seen in the error analysis.
+
+\subsection{Parameter-efficient fine-tuning with LoRA (RQ2)}
+\begin{table}[t]
+\centering
+\caption{Full fine-tuning against LoRA for DistilBERT: trained parameters and their share, selected
+epoch, training time (minutes, training loop only), peak GPU memory (MiB) and test scores.}
+\label{tab:adapt}
+\resizebox{\textwidth}{!}{\input{tables/adaptation.tex}}
+\end{table}
+
+LoRA trains \LORAtrainable{} parameters, \LORApct\% of the model, and reaches \LORAf{} test F1 against
+\DBf{} for full fine-tuning (Table~\ref{tab:adapt}), i.e.\ about 92\% of the F1 of the fully fine-tuned
+model. The loss is not uniform: on Skill spans LoRA is close to full fine-tuning (\LORAskill{} vs.\
+\DBskill), while on Knowledge spans it loses more (\LORAknow{} vs.\ \DBknow). A plausible reading is that
+recognising technical names benefits from changing the representations of the lower layers, which LoRA
+in the attention projections can only partly do; we did not test this further. The savings are in
+memory and storage rather than time: peak GPU memory falls from \DBpeak{} to \LORApeak{} MiB because no
+optimiser state is kept for the frozen weights, and a task-specific model can be stored as the adapter
+and the heads (about 1.2 MB in 32-bit floats) instead of a full copy. Training time is similar (\LORAmin{}
+vs.\ \DBmin{} minutes) because the forward and backward passes still go through the whole encoder and
+LoRA needed more epochs (best epoch \LORAepoch{} vs.\ \DBepoch). On a 66M-parameter model on one GPU this
+trade-off is modest; it becomes important when many task-specific variants of a larger model must be
+trained or kept.
+
+\subsection{Magnitude pruning (RQ3)}
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.62\textwidth]{figures/pruning.pdf}
+\caption{Test F1 of the fully fine-tuned DistilBERT after global magnitude pruning of its encoder's
+linear weights, without retraining.}
+\label{fig:pruning}
+\end{figure}
+
+Magnitude pruning without retraining shows a clear knee (Fig.~\ref{fig:pruning}). Setting the smallest
+30\% of the encoder's linear weights to zero hardly changes the result (test F1 \PRZero{} $\rightarrow$
+\PRThirty), so a large part of the fine-tuned weights carries little information for this task. At 50\%
+the loss becomes visible (\PRFifty), at 70\% the model loses half of its F1 (\PRSeventy), and at 90\% it
+no longer finds spans (\PRNinety). The two heads do not degrade equally: at 70\% the Skill head has
+almost stopped working (F1 0.027) while the Knowledge head still reaches 0.367, so the long, contextual
+Skill spans depend on more of the network than the short tool names. Validation F1 follows the same curve (\texttt{results/pruning.json}),
+so the knee is not an artefact of the test split. Two limits apply: the pruning is unstructured, so the
+zeros only save memory or time with sparse storage or sparse kernels, which we did not use; and we did
+not fine-tune after pruning, which usually recovers part of the loss at high sparsity~\cite{han2015pruning}.
+
+\subsection{Stability: seeds and five-fold cross-validation (RQ4)}
+\begin{table}[t]
+\centering
+\caption{Test scores over three training seeds (42, 13, 7): mean $\pm$ standard deviation.}
+\label{tab:seeds}
+\input{tables/seed_scores.tex}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Five-fold cross-validation over the pooled train and validation sentences: mean $\pm$ standard
+deviation of the held-out fold scores.}
+\label{tab:cv}
+\resizebox{\textwidth}{!}{\input{tables/cv_scores.tex}}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.62\textwidth]{figures/cv_folds.pdf}
+\caption{Five-fold cross-validation: F1 on each held-out fold and mean $\pm$ standard deviation.}
+\label{fig:cv}
+\end{figure}
+
+Across the three seeds (Table~\ref{tab:seeds}) the overall test F1 of each model moves by about one point,
+while the gap between DistilBERT and the BiLSTM is 0.143; the lowest DistilBERT seed is still 0.13 above
+the best BiLSTM seed. Five-fold cross-validation (Table~\ref{tab:cv}, Fig.~\ref{fig:cv}) gives the same
+picture on different data: DistilBERT reaches \CVDB, LoRA \CVLORA{} and the BiLSTM \CVBL. The ranking
+DistilBERT $>$ LoRA $>$ BiLSTM holds in every one of the five folds, and the fold-to-fold standard
+deviation (about 0.02) is far smaller than the gaps between the models (0.07 and 0.18), so the
+differences are not an artefact of a particular split. LoRA keeps about 88\% of the F1 of full
+fine-tuning in cross-validation, close to the 92\% on the test split. The cross-validation scores of the
+transformers are higher than their test scores because each model is trained on more sentences (6,379
+instead of 4,800) and the held-out folds are drawn from the train and validation splits rather than from the
+test split; the comparison between models, not the absolute level, is what the
+cross-validation is meant to check.
+
+\subsection{Error analysis and data sources}
 \begin{figure}[t]
 \centering
 \includegraphics[width=0.49\textwidth]{figures/latency.pdf}\hfill
@@ -329,174 +525,132 @@ spread rather than a p-value.
 \label{fig:lat}
 \end{figure}
 
-\textbf{Accuracy.} DistilBERT is better on every measure (Table~\ref{tab:scores}): overall F1 0.530
-against 0.400 for the BiLSTM, with higher precision (0.512 vs.\ 0.407) and a larger gain in recall
-(0.548 vs.\ 0.394). The gap is largest for Skill spans (0.429 vs.\ 0.275 F1), where the BiLSTM finds only
-about a quarter of the gold spans. For both models Skill spans are much harder than Knowledge spans
-(Fig.~\ref{fig:f1}, left). Knowledge spans are mostly short names of tools and languages; Skill spans
-are longer verb phrases (``work in large collaborative teams to achieve organizational goals'') whose
-exact limits are hard to agree on, and an entity-level metric gives no credit for a span that is almost
-right. The validation curves (Fig.~\ref{fig:f1}, right) show that DistilBERT reaches its best epoch
-early (7) while the BiLSTM keeps improving until epoch 22.
-
-\textbf{Speed.} The BiLSTM is about 60 times smaller (1.1M vs.\ 65.2M parameters) and 2.8 times faster:
-2.2 ms against 6.2 ms median per sentence, 4.4 ms against 8.0 ms at the 90th percentile
-(Table~\ref{tab:eff}). For the application both are fast enough: a job ad of 30 sentences is read in
-well under a second by either model, and each ad is read only once and cached. We therefore use
-DistilBERT in the application; the choice was made on validation F1, and the speed difference does not
-matter at this scale. The BiLSTM remains available and is used in the side-by-side comparison view.
-
-\textbf{Errors.} DistilBERT makes 1,611 errors on the test split against 2,000 for the BiLSTM
-(Fig.~\ref{fig:lat}, right). For DistilBERT the largest group is boundary errors (635, 39\%), most of
-them on Skill spans: the model finds the right requirement but stops too early or includes a trailing
-word or punctuation mark (Table~\ref{tab:errors}). False positives are often general phrases that look
-like requirements (``dynamic'', ``contribution to software systems''); false negatives are often vague
-skills (``working proficiency in developmental toolsets''). For the BiLSTM, false negatives are the
-largest group (698), which matches its low recall.
+DistilBERT makes 1,611 errors on the test split against 2,000 for the BiLSTM (Fig.~\ref{fig:lat}). For
+DistilBERT the largest group is boundary errors (635, 39\%), most of them on Skill spans: the model finds
+the requirement but stops too early or includes a trailing word (Table~\ref{tab:errors}). False
+positives are often general phrases that look like requirements (``dynamic''); false negatives are
+often vague skills (``working proficiency in developmental toolsets''). For the BiLSTM, false negatives
+are the largest group, which matches its low recall.
 
 \begin{table}[t]
 \centering
-\caption{Real DistilBERT errors from the test split (\texttt{results/errors\_distilbert.jsonl}).}
+\caption{Real DistilBERT errors from the test split.}
 \label{tab:errors}
 \resizebox{\textwidth}{!}{\input{tables/error_examples.tex}}
 \end{table}
 
-\subsection{Additional analyses}
-
 \begin{table}[t]
 \centering
-\caption{Test F1 separately for TECH and HOUSE job ads (mean $\pm$ std over seeds 42, 13, 7; the
-dictionary baseline is deterministic). Produced by \texttt{scripts/analyze\_by\_source.py}.}
+\caption{Test F1 separately for TECH and HOUSE job ads (mean $\pm$ std over three seeds; the dictionary
+baseline tags every dictionary match as Knowledge).}
 \label{tab:source}
 \resizebox{\textwidth}{!}{\input{tables/by_source.tex}}
 \end{table}
 
-\textbf{TECH vs.\ HOUSE.} Both models are clearly better on TECH ads (Table~\ref{tab:source}):
-DistilBERT reaches 0.591 overall F1 on TECH and 0.475 on HOUSE, the BiLSTM 0.466 and 0.306. The
-difference comes mostly from Knowledge spans (DistilBERT 0.675 vs.\ 0.529), which in TECH ads are
-technical names. Since SkillLens is meant for software jobs, the TECH column is the more relevant
-estimate for the application. The dictionary-only baseline has high precision on Knowledge (0.653
-overall) but finds only one in five Knowledge spans (recall 0.205) and no Skill spans at all; its F1
-on TECH (0.264) is far below both models. A fixed list of names is therefore precise but covers only a
-small part of what job ads ask for.
+All models are clearly better on TECH ads (Table~\ref{tab:source}), mostly because Knowledge spans
+there are technical names. The dictionary-only baseline is precise on Knowledge but finds only one in
+five Knowledge spans and no Skill spans, far below every trained model.
 
-\IfFileExists{tables/crf_scores.tex}{%
+\subsection{Use in the application}
 \begin{table}[t]
 \centering
-\caption{BiLSTM with a character BiLSTM and a CRF per head (Lample et al.\ \cite{lample2016ner}),
-evaluated in the same run as the two original models: mean $\pm$ std over seeds 42, 13, 7; last
-column median latency in ms.}
-\label{tab:crf}
-\resizebox{\textwidth}{!}{\input{tables/crf_scores.tex}}
-\end{table}}{}
-
-\textbf{A stronger recurrent baseline.} Adding a character encoder and a CRF (Table~\ref{tab:crf})
-raises the BiLSTM from 0.395 to 0.448 overall F1 (mean of three seeds). Most of the gain is on Skill
-spans (0.275 $\rightarrow$ 0.346), where joint decoding of label transitions helps to keep long spans
-together; Knowledge improves less (0.499 $\rightarrow$ 0.535). The variant closes about 37\% of the gap
-to DistilBERT (0.053 of 0.143 F1), but DistilBERT remains clearly ahead (0.538), also on TECH ads
-(0.591 vs.\ 0.512, Table~\ref{tab:source}). The main comparison therefore overstated the gap somewhat,
-but not its direction. The improvement has a cost in our implementation: the CRF's dynamic programming
-runs step by step in Python, so the median latency rises from 1.75 to 5.60 ms and the 90th percentile
-to 16--19 ms, slower than DistilBERT at that percentile. A vectorised or compiled Viterbi would remove
-most of this overhead; we did not optimise it.
-
-\begin{table}[t]
-\centering
-\caption{What the model adds over the skill dictionary on the 25 catalog jobs
-(\texttt{scripts/ablation\_jobs.py}). ``App'' = model spans + dictionary hits the model missed.}
+\caption{What the model adds over the skill dictionary on the 25 catalog jobs.}
 \label{tab:ablation}
 \input{tables/ablation.tex}
 \end{table}
 
-\textbf{What the model adds in the application.} Table~\ref{tab:ablation} answers a question the
-test scores cannot: on the 25 jobs in the catalog, does the model change which skills are matched?
-Without the Sentence-BERT fallback it did not. Model spans were named with the same 66-skill
-dictionary, and the dictionary also added the names the model missed, so the application's skill set
-was identical to the dictionary's on all 25 jobs. At the same time the model found on average 49
-requirements per job, and 90\% of them had no canonical skill: task descriptions (``build and maintain
-internal services''), soft skills (``communication skills''), and technical terms missing from the
-dictionary (``REST'', ``RSpec'', ``LangChain''). In other words, the bottleneck of the application is
-the size of the skill vocabulary, not the tagger.
+On the 25 catalog jobs the model finds on average 49 requirements per job, but 90\% of them have no name
+in the 66-skill dictionary (Table~\ref{tab:ablation}); without the Sentence-BERT fallback the
+application's skill list equalled the dictionary's on every job. The bottleneck of the application is
+therefore the skill vocabulary, not the tagger. In the demonstration scenario (CV: Python, Git; job:
+Python, SQL, Git; quiz: Python 4/5, SQL 1/5) the application reports SQL as weak evidence and proposes
+one roadmap step, \emph{SQL fundamentals}. Figure~\ref{fig:app} shows the job view, where the model's
+spans are highlighted and named, and the matches view.
 
-The Sentence-BERT fallback \cite{reimers2019sbert} maps such phrases to the closest skill name. With a
-threshold of 0.75 it changes the skill set of 3 of the 25 jobs, for example ``REST'' $\rightarrow$ REST
-APIs (0.82) and ``containerized services'' $\rightarrow$ Docker (0.78). Lower thresholds would map
-more phrases (28 distinct phrases at 0.60 instead of 5 at 0.75), but already below 0.70 wrong pairs
-appear, such as ``graph data'' $\rightarrow$ GraphQL (0.66). We kept the conservative threshold; the
-full list of candidates with their scores is saved (\texttt{results/embed\_candidates.csv}) but has not
-been checked by hand, so the precision of the fallback is not measured.
-
-\begin{table}[t]
+\begin{figure}[t]
 \centering
-\caption{Ranking stability for other CV/quiz weights, against the default 0.5/0.5, over 500 random
-synthetic profiles (not real users) and the catalog jobs with at least one recognised skill
-(\texttt{scripts/sensitivity.py}).}
-\label{tab:sens}
-\input{tables/sensitivity.tex}
-\end{table}
-
-\textbf{Sensitivity of the matching constants.} The weights 0.5/0.5 were set by hand. To see how much
-they matter we ranked the 16 catalog jobs with at least one recognised skill for 500 random synthetic
-profiles (random CV skills and random quiz results; not real users) and compared each alternative with
-the default (Table~\ref{tab:sens}). Between 0.4 and 0.6 the rankings hardly change (Kendall $\tau$ about
-0.96; the same top job in 88--92\% of the profiles). Only the extremes, CV alone or quiz alone, change
-the order substantially ($\tau$ 0.62 and 0.77; the same top job in about 54\% of the profiles), which
-shows that both kinds of evidence influence the ranking. The weak-evidence threshold of 60\% does not
-affect the score; moving it to 40\% or 70\% changes the status of about 3\% of the job-skill rows,
-because the synthetic quiz results are multiples of 0.2 (five questions per topic), so a threshold of
-50\% gives exactly the same statuses as 60\%.
-
-These numbers show stability, not correctness: whether the ranking agrees with human judgement was not
-measured. A labelling protocol for that (blind relevance labels for real profiles, scored with NDCG@5)
-is prepared in the repository but no labels have been collected yet. \yaz{Altın kümeyi etiketlersen
-bu cümleyi \texttt{results/gold\_match.json} sonuçlarıyla değiştir.}
-
-\subsection{Demonstration}
-The end-to-end scenario uses the demo ad ``Junior Backend Developer (Python)'', for which the model
-extracts Python, SQL and Git. The user confirms Python and Git from the CV and takes a quiz with 4/5
-in Python and 1/5 in SQL. The application reports Python as backed by CV and quiz, Git by the CV only,
-and SQL as weak quiz evidence; CV coverage is 0.67, quiz performance 0.50 and the combined score 0.58.
-The roadmap contains one step, \emph{SQL fundamentals}, with the reason ``your SQL quiz score is 20\%
-(1/5)''. For live data, 15 real ads were imported from a public Greenhouse board; importing the same
-board again left all 15 unchanged, so the catalog does not create duplicates (tested on 22.11.2026).
-\yaz{Bir ekran görüntüsü ekle (iş ilanı vurguları ve eşleşme ekranı).}
+\includegraphics[width=0.49\textwidth]{figures/demo_job.png}\hfill
+\includegraphics[width=0.49\textwidth]{figures/demo_match.png}
+\caption{SkillLens with the selected DistilBERT. Left: a job ad with Skill (orange) and Knowledge (blue)
+spans and their canonical skills. Right: the matches step, with the most requested skills coloured by the
+user's evidence and the profile panel.}
+\label{fig:app}
+\end{figure}
 
 % =====================================================================
-\section{Conclusion}\label{sec:concl}
-On the same SkillSpan data and with the same evaluation, the fine-tuned DistilBERT extracts Skill and
-Knowledge spans clearly better than a BiLSTM trained from scratch: 0.538 against 0.395 F1 over three
-seeds, a gap more than ten times larger than the variation between seeds. The difference is largest for
-Skill spans, which are long and loosely bounded, and boundary errors remain the main weakness of the
-better model. A BiLSTM with character features and a CRF narrows the gap to 0.09 F1 but does not close
-it. The BiLSTM is faster, yet both models answer in a few milliseconds per sentence, so for an
-interactive application with cached job ads the more accurate model is the better choice.
+\section{Comparison with Existing Works}\label{sec:compare}
+\begin{table}[t]
+\centering
+\caption{Span-F1 (\%) on SkillSpan. Published numbers are copied from the papers; ours are measured.
+The published test set includes the BIG source, which is not in the public release we use, so the rows
+are not strictly comparable.}
+\label{tab:published}
+\resizebox{\textwidth}{!}{\input{tables/comparison_published.tex}}
+\end{table}
 
-The application work showed a second, practical result: a good tagger is not enough if its output has
-to be mapped to a small list of skill names. Before the Sentence-BERT fallback, the model did not change
-the matched skills of any catalog job; the fallback helps a little, and a larger skill vocabulary (for
-example ESCO) would help more.
+Table~\ref{tab:published} places our results next to the published ones. Zhang et
+al.~\cite{zhang2022skillspan} report, for a single multi-task model as in our two-head setup, a combined
+span-F1 of 57.7 for BERT-base and 59.2 for the domain-adapted JobBERT on the test set (five seeds);
+ESCOXLM-R~\cite{zhang2023escoxlmr}, an XLM-R large model further pre-trained on the ESCO taxonomy,
+reports 62.6. Our fully fine-tuned DistilBERT reaches 53.8 $\pm$ 0.8 over three seeds, about four points
+below BERT-base, and LoRA reaches 48.7. The pattern across span types is the same as in the paper:
+Knowledge is easier than Skill for every model.
 
-\textbf{Limitations.} Three seeds allow an estimate of variance but no significance test. All timing is
-from one laptop GPU. The BiLSTM uses no pretrained word embeddings, and the CRF decoder is not
-optimised. CV skills come from the dictionary only, and the model's accuracy on CVs was not measured.
-The quiz bank has 225 questions on five topics, so many job skills cannot be tested. The ten demo ads
-were written for the prototype. The matching constants were set by hand; we measured their stability
-on synthetic profiles but not their agreement with human judgement, and the Sentence-BERT mappings were
-not checked by hand.
+The numbers are close enough to show that our pipeline is sound, but they are not strictly comparable.
+(i) The published test set also contains postings of the BIG source, which were not released, so our
+test set is a subset of theirs. (ii) The published models are larger: BERT-base has about 110M
+parameters and XLM-R large about 560M, against 66M for DistilBERT, which was distilled to be smaller and
+faster at some cost in accuracy~\cite{sanh2019distilbert}. (iii) JobBERT and ESCOXLM-R were further
+pre-trained on job-market text, which our models were not. (iv) Training settings differ (the paper uses
+the MaChAmp toolkit with 20 epochs and five seeds). Given these differences, the gap of a few points to
+BERT-base is in line with the size difference, and the result we consider most relevant for the course
+is the controlled comparison inside our own setup, where all models share data, code and metric.
 
-\textbf{Future work.} Label the prepared gold set and report NDCG for the ranking; replace the skill
-dictionary by a larger taxonomy; evaluate CV extraction on annotated CVs; and try domain-adapted
-encoders for job ads.
+% =====================================================================
+\section{Conclusion and Limitations}\label{sec:concl}
+We benchmarked recurrent and transformer taggers, and two adaptation techniques, for extracting Skill
+and Knowledge spans from English job ads under identical conditions. \textbf{RQ1:} fully fine-tuned
+DistilBERT is clearly the most accurate model (\DBseed{} test F1 over three seeds) against \BLseed{} for
+a BiLSTM trained from scratch; a character encoder and a CRF raise the BiLSTM to \CRFseed{} but do not
+close the gap. The BiLSTM is faster, but both answer in a few milliseconds per sentence, so the more
+accurate model is the better choice for an application that reads each ad once. \textbf{RQ2:} LoRA
+trains \LORApct\% of the parameters and keeps about 92\% of the F1 of full fine-tuning (\LORAf), with
+less GPU memory and a far smaller task-specific footprint, but not a shorter training time on this
+model. \textbf{RQ3:} up to 30\% of the encoder weights can be removed by magnitude pruning without
+retraining at almost no cost, while the Skill head collapses beyond 50--70\%. \textbf{RQ4:} the results
+vary little between seeds, and five-fold cross-validation gives the same ranking (DistilBERT \CVDB,
+LoRA \CVLORA, BiLSTM \CVBL). Our DistilBERT is a few points below the larger published models on the
+full SkillSpan test set, in line with the differences in model size and pre-training. Across all
+analyses Skill spans are the hard part: their boundaries cause most errors of the best model, they have
+the lowest AUC, and they are the first to break under pruning.
+
+In the application, a second, practical result appeared: most phrases the model finds have no name in
+the 66-skill dictionary, so the vocabulary, not the tagger, limits which requirements are matched.
+
+\textbf{Limitations.} All runs use one laptop GPU; LoRA and pruning were run with one seed, and the
+cross-validation uses a fixed number of epochs per model. Pruning is unstructured and was not followed
+by fine-tuning, so it shows robustness rather than a usable speed-up. Only LoRA among the PEFT methods
+was tested; adapters and other variants were not. The published comparison is affected by a different
+test set and larger models. The BiLSTM uses no pretrained word embeddings. In the application, CV skills
+come from a dictionary, the quiz bank is not a validated test, and the matching weights were set by hand
+and not checked against human judgement.
+
+\textbf{Future work.} Larger or domain-adapted encoders with LoRA, adapters for comparison, pruning with
+retraining and structured sparsity, a larger skill taxonomy such as ESCO, and an evaluation of the
+ranking with human relevance labels.
+
+\section*{Dataset}\label{sec:dataset}
+\textbf{SkillSpan} (Zhang et al., NAACL 2022), English job postings with Skill and Knowledge span
+annotations, public HOUSE and TECH splits: \url{https://huggingface.co/datasets/jjzha/skillspan}
+(original repository: \url{https://github.com/kris927b/SkillSpan}). Code, scripts and the Colab notebook:
+\url{https://github.com/rabiaddd3-prog/skillens-with-fastapi/tree/nlp}.
 
 \section*{Use of AI tools}
 The course instructor allowed the use of AI tools for this project. An AI assistant (Claude, Anthropic)
 was used to write and test large parts of the source code and to draft the text of this report. The
 experiments were run on the author's machine, and every number in the tables and in the text is taken
-from the result files produced by the project's scripts (\texttt{results/}); no result was written by
-hand. The author chose the project and its scope, reviewed the code and the text, and is responsible
-for the content. \yaz{Bu beyanı kendi kullanımına göre kontrol et; hocanın izninin şeklini (e-posta,
-duyuru) ve tarihini ekleyebilirsin.}
+from the result files produced by the project's scripts; no result was written by hand. The author chose
+the project and its scope, reviewed the code and the text, and is responsible for the content.
 
 \bibliographystyle{splncs04}
 \bibliography{references}

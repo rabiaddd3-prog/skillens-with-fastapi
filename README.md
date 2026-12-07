@@ -33,6 +33,25 @@ Reproduce with `python scripts/run_seeds.py --seeds 13 7` and `python scripts/ag
 The app uses the seed-42 checkpoints.
 Error examples (false positive, false negative, boundary) are in `results/errors_*.jsonl`.
 
+### Adaptation techniques, token-level analysis and cross-validation
+
+| Experiment | Command | Output |
+|---|---|---|
+| DistilBERT + **LoRA** (PEFT, rank 8 on q/k/v/out; only 0.46% of the weights trained) | `python scripts/train_distilbert.py --lora 8 --lr 5e-4 --epochs 15 --out checkpoints/distilbert_lora` | `checkpoints/distilbert_lora/` |
+| Token accuracy, **confusion matrices**, **ROC/AUC**, entity scores per model | `python scripts/analyze_tokens.py --skip-pruning` | `results/token_analysis.json`, `results/adaptation.json`, `docs/report/figures/{confusion,roc}.*` |
+| **Magnitude pruning** of the fine-tuned DistilBERT (0–90%, no retraining) | `python scripts/analyze_tokens.py --only-pruning` | `results/pruning.json`, `docs/report/figures/pruning.*` |
+| **5-fold cross-validation** (train + validation pooled; test not used) for BiLSTM, DistilBERT, LoRA | `python scripts/run_cv.py` then `python scripts/aggregate_cv.py` | `results/cv_summary.json`, `docs/report/tables/cv_scores.tex`, `docs/report/figures/cv_folds.*` |
+| Report numbers and tables from the result files | `python scripts/report_numbers.py` | `docs/report/numbers.tex`, `docs/report/tables/*.tex` |
+
+Test results on the SkillSpan test split (seed 42): DistilBERT full fine-tuning F1 0.530, DistilBERT + LoRA
+0.487 (299,526 trained parameters, peak GPU memory 1,356 vs 1,956 MiB), BiLSTM 0.400. Pruning 30% of the
+encoder weights keeps F1 at 0.524; 50% gives 0.474, 70% 0.258. Published SkillSpan results used for the
+comparison are in `results/published_results.json` (copied from the papers, with sources).
+
+**Google Colab:** `notebooks/SkillLens_Colab.ipynb` runs everything end to end (setup, data, training of the
+three models, evaluation, confusion/ROC/pruning, cross-validation, a demo on a new job ad). Open it in Colab
+with a T4 GPU; `QUICK = True` trains with fewer epochs for a short demo.
+
 ### Extra analyses
 
 `python scripts/analyze_by_source.py` (from the saved predictions, no retraining): F1 separately

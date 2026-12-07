@@ -27,6 +27,20 @@ def load_splits():
     return load_dataset(DATASET_NAME)
 
 
+def cv_split(ds, fold: int, n_folds: int = 5, seed: int = 42):
+    """k-fold cross-validation over the official train + validation sentences (the test split is never
+    used). Returns (training part, held-out fold) for fold index `fold` in [0, n_folds)."""
+    import random
+
+    from datasets import concatenate_datasets
+
+    pool = concatenate_datasets([ds["train"], ds["validation"]])
+    order = list(range(len(pool)))
+    random.Random(seed).shuffle(order)
+    held = set(order[fold::n_folds])
+    return (pool.select([i for i in order if i not in held]), pool.select(sorted(held)))
+
+
 def tag_ids(tags: list[str]) -> list[int]:
     return [LABEL2ID[t] for t in tags]
 

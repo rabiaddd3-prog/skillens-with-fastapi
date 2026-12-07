@@ -88,3 +88,18 @@ def test_bert_long_sentence_windows_roundtrip(tokenizer):
     assert merge_windows(feats, word_preds, len(tokens)) == [LABEL2ID[t] for t in tags]
     batch = bert_collate(feats, tokenizer.pad_token_id)
     assert batch["input_ids"].shape[0] == len(feats)
+
+
+def test_cv_split_folds_are_disjoint_and_cover_train_and_validation():
+    from datasets import Dataset, DatasetDict
+
+    from core.data import cv_split
+
+    ds = DatasetDict({"train": Dataset.from_dict({"idx": list(range(0, 13))}),
+                      "validation": Dataset.from_dict({"idx": list(range(13, 20))})})
+    held = []
+    for k in range(5):
+        train, fold = cv_split(ds, k, 5, seed=42)
+        assert set(train["idx"]).isdisjoint(fold["idx"]) and len(train) + len(fold) == 20
+        held += fold["idx"]
+    assert sorted(held) == list(range(20))  # every sentence is held out exactly once

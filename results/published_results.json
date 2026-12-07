@@ -1,0 +1,22 @@
+{
+  "_about": "Published SkillSpan results used in 'Comparison with Existing Works'. Values copied from the PDFs (span-F1, %). Not measured in this project.",
+  "skillspan_paper": {
+    "source": "Zhang, Jensen, Sonniks, Plank (2022). SkillSpan: Hard and Soft Skill Extraction from English Job Postings. NAACL 2022. Appendix E, Table 5, TEST rows. https://aclanthology.org/2022.naacl-main.366/",
+    "setting": "span-F1 on the test set, mean ± std over five random seeds; STL = single-task, MTL = one multi-task model for both span types. The paper's test set includes the BIG source, which is not in the public release used here.",
+    "rows": {
+      "BERTbase":    {"skill_stl": [54.34, 0.74], "skill_mtl": [54.20, 0.68], "knowledge_stl": [62.43, 0.41], "knowledge_mtl": [61.66, 0.83], "combined_stl": [58.16, 0.47], "combined_mtl": [57.73, 0.66]},
+      "JobBERT":     {"skill_stl": [56.11, 0.49], "skill_mtl": [55.46, 0.75], "knowledge_stl": [63.88, 0.28], "knowledge_mtl": [63.35, 0.30], "combined_stl": [59.73, 0.38], "combined_mtl": [59.18, 0.37]},
+      "JobSpanBERT": {"skill_stl": [56.64, 0.83], "skill_mtl": [56.27, 0.55], "knowledge_stl": [61.06, 0.99], "knowledge_mtl": [61.87, 0.55], "combined_stl": [58.72, 0.69], "combined_mtl": [58.90, 0.48]}
+    }
+  },
+  "escoxlmr_paper": {
+    "source": "Zhang, van der Goot, Plank (2023). ESCOXLM-R: Multilingual Taxonomy-driven Pre-training for the Job Market Domain. ACL 2023. Table 2, row SKILLSPAN. https://aclanthology.org/2023.acl-long.662/",
+    "setting": "span-F1 with standard deviation over re-trained runs, as reported in Table 2.",
+    "rows": {
+      "Previous SOTA (as reported)": [58.9, 4.5],
+      "XLM-R large": [59.7, 4.6],
+      "XLM-R large + DAPT": [62.0, 4.0],
+      "ESCOXLM-R": [62.6, 3.7]
+    }
+  }
+}

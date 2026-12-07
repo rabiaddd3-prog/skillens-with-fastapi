@@ -1,0 +1,60 @@
+% Benchmark pipeline (TikZ): data -> models and adaptation techniques -> evaluation -> selected model.
+% Needs \usepackage{tikz} and \usetikzlibrary{positioning,arrows.meta,fit,backgrounds}.
+\begin{tikzpicture}[
+  font=\scriptsize,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=9mm, text width=#1, inner sep=2pt, fill=white},
+  box/.default=26mm,
+  data/.style={box=#1, fill=gray!12}, data/.default=26mm,
+  model/.style={box=#1, fill=orange!18}, model/.default=28mm,
+  peft/.style={box=#1, fill=green!14}, peft/.default=28mm,
+  eval/.style={box=#1, fill=blue!10, minimum height=7.5mm}, eval/.default=30mm,
+  arr/.style={-{Stealth[length=1.6mm]}, thick},
+  group/.style={draw, dashed, rounded corners=3pt, inner sep=2.5mm},
+  lbl/.style={font=\scriptsize\bfseries, anchor=south west, inner sep=1pt}
+]
+% 1. data
+\node[data]  (ss)   at (0, 0)     {SkillSpan (Hugging Face)\\train 4{,}800, val 3{,}174,\\test 3{,}569 sentences};
+\node[box]   (prep) at (0, -1.75) {Two BIO layers\\(Skill, Knowledge),\\two output heads};
+\node[box]   (enc)  at (0, -3.5)  {Word vocabulary (BiLSTM)\\or subwords with\\first-subword labels};
+\draw[arr] (ss) -- (prep);
+\draw[arr] (prep) -- (enc);
+
+% 2. models and adaptation
+\node[model] (m1) at (4.3, 0.55)  {BiLSTM\\(from scratch)};
+\node[model] (m2) at (4.3, -0.75) {BiLSTM + char. encoder\\+ CRF};
+\node[model] (m3) at (4.3, -2.05) {DistilBERT\\full fine-tuning};
+\node[peft]  (m4) at (4.3, -3.35) {DistilBERT + LoRA\\(PEFT, $r{=}8$)};
+\node[peft]  (m5) at (4.3, -4.65) {Magnitude pruning,\\30--90\%, no retraining};
+\coordinate (busL) at (2.35, 0);
+\foreach \m in {m1,m2,m3,m4} \draw[arr] (enc.east) -| (busL |- enc.east) |- (\m.west);
+\draw[arr] (m3.west) -- ++(-0.28,0) |- (m5.west);
+
+% 3. evaluation
+\node[eval]  (e1) at (9.0, 0.55)  {Validation F1 $\rightarrow$ best epoch};
+\node[eval]  (e2) at (9.0, -0.55) {Test: entity P / R / F1};
+\node[eval]  (e3) at (9.0, -1.65) {Token accuracy, confusion\\matrix, ROC / AUC};
+\node[eval]  (e4) at (9.0, -2.75) {Error types, TECH / HOUSE};
+\node[eval]  (e5) at (9.0, -3.85) {3 seeds, 5-fold CV};
+\node[eval]  (e6) at (9.0, -4.95) {Latency, trained params,\\GPU memory};
+\coordinate (busR) at (6.55, 0);
+\foreach \m in {m1,m2,m3,m4,m5} \draw[thick] (\m.east) -- (busR |- \m.east);
+\draw[thick] (busR |- m1.east) -- (busR |- m5.east);
+\node[group, fit=(e1)(e6)] (g3) {};
+\draw[arr] (busR |- m3.east) -- (g3.west |- m3.east);
+
+% 4. outcome
+\node[data=23mm] (sel) at (12.6, -0.75) {Selected model:\\DistilBERT (full FT)};
+\node[box=23mm]  (app) at (12.6, -2.4)  {SkillLens app:\\CV, quiz, matching,\\roadmap};
+\node[data=23mm] (cmp) at (12.6, -4.05) {Comparison with\\published results};
+\draw[arr] (g3.east |- sel.west) -- (sel.west);
+\draw[arr] (sel) -- (app);
+\draw[arr] (g3.east |- cmp.west) -- (cmp.west);
+
+\begin{scope}[on background layer]
+  \node[group, fit=(ss)(enc)] (g1) {};
+  \node[group, fit=(m1)(m5)] (g2) {};
+\end{scope}
+\node[lbl] at (g1.north west) {1. Data};
+\node[lbl] at (g2.north west) {2. Models and adaptation};
+\node[lbl] at (g3.north west) {3. Evaluation};
+\end{tikzpicture}

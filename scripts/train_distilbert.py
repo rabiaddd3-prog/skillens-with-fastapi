@@ -8,7 +8,12 @@ Smoke test (checks that the code runs, NOT a result):
     python scripts/train_distilbert.py --limit-train 200 --limit-val 100 --epochs 1 --out runs/smoke_distilbert
 Full run:
     python scripts/train_distilbert.py --out checkpoints/distilbert
+Parameter-efficient fine-tuning with LoRA (PEFT): only low-rank adapters in the attention
+projections and the two heads are trained; the adapters are merged into the weights when saved,
+so the checkpoint loads like a normal one:
+    python scripts/train_distilbert.py --lora 8 --lr 5e-4 --out checkpoints/distilbert_lora
 """
+import copy
 import argparse
 import sys
 import time
@@ -20,7 +25,7 @@ import torch  # noqa: E402
 from torch.utils.data import DataLoader  # noqa: E402
 from transformers import AutoTokenizer, get_linear_schedule_with_warmup  # noqa: E402
 
-from core.data import bert_collate, bert_encode, load_splits  # noqa: E402
+from core.data import bert_collate, bert_encode, cv_split, load_splits  # noqa: E402
 from core.distilbert import DEFAULT_MODEL, DistilBertTagger, predict_tags, save_checkpoint  # noqa: E402
 from core.labels import HEADS  # noqa: E402
 from core.metrics import entity_scores  # noqa: E402
@@ -39,6 +44,13 @@ p.add_argument("--max-length", type=int, default=256)
 p.add_argument("--dropout", type=float, default=0.1)
 p.add_argument("--clip", type=float, default=1.0)
 p.add_argument("--no-fp16", action="store_true")
+p.add_argument("--lora", type=int, default=0, help="LoRA rank (0 = full fine-tuning)")
+p.add_argument("--lora-alpha", type=int, default=16)
+p.add_argument("--lora-dropout", type=float, default=0.1)
+p.add_argument("--lora-targets", default="q_lin,k_lin,v_lin,out_lin", help="DistilBERT linear layers that get adapters")
+p.add_argument("--cv-fold", type=int, default=None,
+               help="cross-validation: train on the other folds of train+validation, report this held-out fold")
+p.add_argument("--cv-folds", type=int, default=5)
 p.add_argument("--seed", type=int, default=42)
 p.add_argument("--device", default="auto")
 p.add_argument("--limit-train", type=int, default=None, help="smoke test only")
@@ -51,6 +63,11 @@ use_amp = device.type == "cuda" and not args.no_fp16
 out = Path(args.out)
 ds = load_splits()
 train, val = ds["train"], ds["validation"]
+if args.cv_fold is not None:
+    # Fixed number of epochs and the LAST epoch is kept, so the held-out fold is only measured,
+    # never used to choose a checkpoint.
+    train, val = cv_split(ds, args.cv_fold, args.cv_folds, seed=42)
+    args.patience = 10**6
 if args.limit_train:
     train = train.select(range(min(args.limit_train, len(train))))
 if args.limit_val:
@@ -63,13 +80,30 @@ generator = torch.Generator().manual_seed(args.seed)
 loader = DataLoader(train_feats, batch_size=args.batch_size, shuffle=True, generator=generator,
                     collate_fn=lambda b: bert_collate(b, tokenizer.pad_token_id))
 
-model = DistilBertTagger.from_pretrained(args.model, args.dropout).to(device)
+model = DistilBertTagger.from_pretrained(args.model, args.dropout)
+if args.lora:
+    from peft import LoraConfig, get_peft_model
+
+    # The encoder is frozen except for the LoRA matrices; the two heads stay fully trainable.
+    model.encoder = get_peft_model(model.encoder, LoraConfig(
+        r=args.lora, lora_alpha=args.lora_alpha, lora_dropout=args.lora_dropout,
+        target_modules=args.lora_targets.split(",")))
+model = model.to(device)
+trainable = [(n, p) for n, p in model.named_parameters() if p.requires_grad]
 no_decay = ("bias", "LayerNorm.weight")
 groups = [
-    {"params": [p for n, p in model.named_parameters() if not any(k in n for k in no_decay)],
-     "weight_decay": args.weight_decay},
-    {"params": [p for n, p in model.named_parameters() if any(k in n for k in no_decay)], "weight_decay": 0.0},
+    {"params": [p for n, p in trainable if not any(k in n for k in no_decay)], "weight_decay": args.weight_decay},
+    {"params": [p for n, p in trainable if any(k in n for k in no_decay)], "weight_decay": 0.0},
 ]
+
+
+def plain_copy(m):
+    """A normal DistilBertTagger to save: LoRA adapters merged into the base weights."""
+    if not args.lora:
+        return m
+    c = copy.deepcopy(m)
+    c.encoder = c.encoder.merge_and_unload()
+    return c
 optim = torch.optim.AdamW(groups, lr=args.lr)
 total_steps = len(loader) * args.epochs
 sched = get_linear_schedule_with_warmup(optim, int(args.warmup * total_steps), total_steps)
@@ -77,10 +111,13 @@ scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
 
 info = run_info(device, vars(args))
 info.update(smoke_test=is_smoke, train_sentences=len(train), train_windows=len(train_feats),
-            val_sentences=len(val), fp16=use_amp, parameters=sum(p.numel() for p in model.parameters()))
+            val_sentences=len(val), fp16=use_amp, parameters=sum(p.numel() for p in model.parameters()),
+            trainable_parameters=sum(p.numel() for _, p in trainable), lora_rank=args.lora)
 write_json(out / "run_info.json", info)
 print(f"device={info['device']} fp16={use_amp} train={len(train)} sentences/{len(train_feats)} windows "
-      f"val={len(val)} params={info['parameters']:,}" + ("  [SMOKE TEST]" if is_smoke else ""))
+      f"val={len(val)} params={info['parameters']:,} trainable={info['trainable_parameters']:,}"
+      + ("  [SMOKE TEST]" if is_smoke else ""))
+t_start = time.perf_counter()
 
 gold_val = {h: val[f"tags_{h}"] for h in HEADS}
 history, best_f1, best_epoch, bad_epochs = [], -1.0, 0, 0
@@ -94,21 +131,26 @@ for epoch in range(1, args.epochs + 1):
         optim.zero_grad()
         scaler.scale(loss).backward()
         scaler.unscale_(optim)
-        torch.nn.utils.clip_grad_norm_(model.parameters(), args.clip)
+        torch.nn.utils.clip_grad_norm_([p for _, p in trainable], args.clip)
         scaler.step(optim)
         scaler.update()
         sched.step()
         total, n = total + loss.item(), n + 1
+    if args.cv_fold is not None and epoch < args.epochs:  # CV: only the last epoch is measured
+        history.append({"epoch": epoch, "train_loss": total / n, "seconds": time.perf_counter() - t0})
+        print(f"epoch {epoch:2d} loss {total / n:.4f} ({time.perf_counter() - t0:.1f}s)", flush=True)
+        continue
     preds = predict_tags(model, tokenizer, val["tokens"], device=device)
     scores = entity_scores(gold_val, preds)
     row = {"epoch": epoch, "train_loss": total / n, "seconds": time.perf_counter() - t0,
            **{f"val_{k}_f1": v["f1"] for k, v in scores.items()}}
     history.append(row)
-    improved = scores["overall"]["f1"] > best_f1
+    improved = scores["overall"]["f1"] > best_f1 or args.cv_fold is not None
     if improved:
         best_f1, best_epoch, bad_epochs = scores["overall"]["f1"], epoch, 0
-        save_checkpoint(out, model, tokenizer, max_length=512,
-                        extra={"epoch": epoch, "val_scores": scores, "seed": args.seed, "base_model": args.model})
+        save_checkpoint(out, plain_copy(model), tokenizer, max_length=512,
+                        extra={"epoch": epoch, "val_scores": scores, "seed": args.seed, "base_model": args.model,
+                               "lora_rank": args.lora, "trainable_parameters": info["trainable_parameters"]})
         write_json(out / "best_val_scores.json", {"epoch": epoch, **scores})
     else:
         bad_epochs += 1
@@ -120,6 +162,9 @@ for epoch in range(1, args.epochs + 1):
         print(f"early stop: no val gain for {args.patience} epochs")
         break
 
+info.update(train_seconds=time.perf_counter() - t_start, epochs_run=len(history), best_epoch=best_epoch,
+            peak_gpu_mib=torch.cuda.max_memory_allocated() / 2**20 if device.type == "cuda" else None)
+write_json(out / "run_info.json", info)
 if device.type == "cuda":
-    print(f"peak GPU memory {torch.cuda.max_memory_allocated() / 2**20:.0f} MiB")
+    print(f"peak GPU memory {info['peak_gpu_mib']:.0f} MiB")
 print(f"best epoch {best_epoch}, val overall F1 {best_f1:.4f}; checkpoint in {out}")

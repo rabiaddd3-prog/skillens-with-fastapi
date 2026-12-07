@@ -1,0 +1,17 @@
+\begin{tabular}{l ccc l}
+\hline
+Model & Skill & Knowledge & Combined & Setting \\
+\hline
+BERTbase (MTL) \cite{zhang2022skillspan} & 54.2 & 61.7 & 57.7 $\pm$ 0.7 & 5 seeds; test incl.\ BIG \\
+JobBERT (MTL) \cite{zhang2022skillspan} & 55.5 & 63.4 & 59.2 $\pm$ 0.4 & 5 seeds; test incl.\ BIG \\
+JobSpanBERT (MTL) \cite{zhang2022skillspan} & 56.3 & 61.9 & 58.9 $\pm$ 0.5 & 5 seeds; test incl.\ BIG \\
+XLM-R large \cite{zhang2023escoxlmr} & -- & -- & 59.7 $\pm$ 4.6 & as reported \\
+XLM-R large + DAPT \cite{zhang2023escoxlmr} & -- & -- & 62.0 $\pm$ 4.0 & as reported \\
+ESCOXLM-R \cite{zhang2023escoxlmr} & -- & -- & 62.6 $\pm$ 3.7 & as reported \\
+\hline
+BiLSTM (ours) & 27.5 & 49.9 & 39.5 $\pm$ 0.6 & 3 seeds; public test \\
+DistilBERT, full FT (ours) & 43.8 & 62.7 & 53.8 $\pm$ 0.8 & 3 seeds; public test \\
+BiLSTM + char + CRF (ours) & 34.6 & 53.5 & 44.8 $\pm$ 1.2 & 3 seeds; public test \\
+DistilBERT + LoRA (ours) & 41.4 & 55.0 & 48.7 & 1 seed; public test \\
+\hline
+\end{tabular}

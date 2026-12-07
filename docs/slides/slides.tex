@@ -1,205 +1,353 @@
-% SkillLens presentation skeleton (Beamer, 16:9). Compile on Overleaf together with ../report/figures,
-% ../report/tables and ../report/architecture.tex (upload them next to this file and fix the paths if needed).
-% Drafted with an AI assistant (see the report's "Use of AI tools"); remaining \yaz{...} items are for the author.
+% SkillLens - NLP course presentation (Beamer, 16:9). Build from docs/slides: pdflatex slides.tex (twice).
+% Numbers come from ../report/numbers.tex (scripts/report_numbers.py); figures from ../report/figures and
+% figures/ (app screenshots). Drafted with an AI assistant (see the report's "Use of AI tools").
 \documentclass[aspectratio=169,11pt]{beamer}
-\usetheme{default}
-\setbeamertemplate{navigation symbols}{}
-\setbeamertemplate{footline}[frame number]
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{amssymb}
 \usepackage{booktabs}
 \usepackage{tikz}
-\usetikzlibrary{positioning,arrows.meta,fit,backgrounds}
-\newcommand{\yaz}[1]{\textcolor{red}{\textbf{[YAZ:} #1\textbf{]}}}
-\graphicspath{{../report/}}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,shadows,calc}
+\graphicspath{{figures/}{../report/figures/}}
+\input{../report/numbers.tex}
+\newcommand{\presdate}{December 2026}
 
-\title{SkillLens}
-\subtitle{Deep learning-based developer skill assessment and job matching}
-\author{Rabia Demir (22092090028)}
-\institute{\yaz{Ders, Bölüm, Üniversite}}
-\date{\yaz{Tarih}}
-\titlegraphic{\includegraphics[height=1.3cm]{../../web/img/logo.pdf}}
+% ------------------------------------------------------------------ theme
+\definecolor{navy}{HTML}{14213D}
+\definecolor{navy2}{HTML}{2E4A7A}
+\definecolor{accent}{HTML}{2A78D6}
+\definecolor{orange}{HTML}{EB6834}
+\definecolor{green}{HTML}{1BAF7A}
+\definecolor{soft}{HTML}{E8EEF8}
+\definecolor{paper}{HTML}{F4F6FA}
+\definecolor{ink2}{HTML}{5B6476}
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{normal text}{fg=navy}
+\setbeamercolor{structure}{fg=accent}
+\setbeamertemplate{itemize item}{\color{accent}\small$\blacksquare$}
+\setbeamertemplate{enumerate item}{\tikz[baseline=(n.base)]\node[circle,fill=accent,text=white,inner sep=1.4pt,font=\scriptsize\bfseries](n){\insertenumlabel};}
+\setbeamertemplate{frametitle}{%
+  \begin{tikzpicture}[remember picture,overlay]
+    \fill[navy] (current page.north west) rectangle ([yshift=-1.05cm]current page.north east);
+    \fill[accent] ([yshift=-1.05cm]current page.north west) rectangle ([yshift=-1.12cm]current page.north east);
+    \node[anchor=west,text=white,font=\Large\bfseries] at ([xshift=.55cm,yshift=-.53cm]current page.north west) {\insertframetitle};
+    \node[anchor=east,text=soft,font=\scriptsize] at ([xshift=-.55cm,yshift=-.53cm]current page.north east) {\insertframesubtitle};
+  \end{tikzpicture}\vskip.9cm}
+\setbeamertemplate{footline}{%
+  \begin{tikzpicture}[remember picture,overlay]
+    \node[anchor=south west,font=\tiny,text=ink2] at ([xshift=.4cm,yshift=.15cm]current page.south west)
+      {SkillLens \,·\, Natural Language Processing \,·\, Rabia Demir};
+    \node[anchor=south east,font=\tiny\bfseries,text=accent] at ([xshift=-.4cm,yshift=.15cm]current page.south east)
+      {\insertframenumber/\inserttotalframenumber};
+  \end{tikzpicture}}
+\setbeamercolor{block title}{bg=navy,fg=white}
+\setbeamercolor{block body}{bg=soft,fg=navy}
+\setbeamertemplate{blocks}[rounded][shadow=false]
+\newcommand{\shot}[2]{\tikz\node[inner sep=0pt,draw=navy!25,line width=.4pt,drop shadow={opacity=.18,shadow xshift=.6mm,shadow yshift=-.6mm}]{\includegraphics[width=#2]{#1}};}
+\newcommand{\bignum}[3][accent]{\begin{tikzpicture}\node[fill=soft,rounded corners=3pt,minimum width=2.6cm,minimum height=1.35cm,align=center]
+  {{\LARGE\bfseries\color{#1}#2}\\[1pt]{\scriptsize\color{ink2}#3}};\end{tikzpicture}}
+\newcommand{\pill}[2]{\tikz[baseline=(p.base)]\node[fill=#1,text=white,rounded corners=5pt,inner sep=2.2pt,font=\scriptsize\bfseries](p){#2};}
+\newcommand{\sk}[1]{\tikz[baseline=(t.base)]\node[fill=orange!18,draw=orange,line width=.3pt,rounded corners=1.5pt,inner sep=1pt](t){\strut #1};}
+\newcommand{\kn}[1]{\tikz[baseline=(t.base)]\node[fill=accent!14,draw=accent,line width=.3pt,rounded corners=1.5pt,inner sep=1pt](t){\strut #1};}
+\newcommand{\act}[1]{{\scriptsize\color{soft}\bfseries #1}}
 
 \begin{document}
 
-\begin{frame}
-\titlepage
-\end{frame}
+% ------------------------------------------------------------------ title
+{\setbeamertemplate{footline}{}
+\begin{frame}[plain]
+\begin{tikzpicture}[remember picture,overlay]
+  \fill[navy] (current page.south west) rectangle (current page.north east);
+  \fill[accent] ([yshift=1.75cm]current page.south west) rectangle ([yshift=1.83cm]current page.south east);
+  \node[anchor=east] at ([xshift=-.55cm,yshift=.6cm]current page.east)
+    {\tikz\node[inner sep=0pt,draw=white,line width=1pt]{\includegraphics[width=6.3cm]{job.png}};};
+  \node[anchor=west,text=white,font=\fontsize{36}{40}\selectfont\bfseries] at ([xshift=.9cm,yshift=1.8cm]current page.west) {SkillLens};
+  \node[anchor=west,text=soft,font=\large,align=left,text width=7.3cm] at ([xshift=.9cm,yshift=.4cm]current page.west)
+    {What does this job ad really ask for?\\[3pt]\normalsize Benchmarking BiLSTM, DistilBERT, LoRA and pruning for skill extraction};
+  \node[anchor=west] at ([xshift=.9cm,yshift=-.95cm]current page.west)
+    {\pill{accent}{SkillSpan}\, \pill{navy2}{BiLSTM}\, \pill{orange}{DistilBERT}\, \pill{green}{LoRA}\, \pill{navy2}{5-fold CV}};
+  \node[anchor=south west,text=white,font=\small,align=left] at ([xshift=.9cm,yshift=.35cm]current page.south west)
+    {\textbf{Rabia Demir} \,(22092090028) \,·\, Computer Engineering, Haliç University\\[2pt]
+     {\color{soft}Natural Language Processing \,·\, Instructor: Mohanad Y.\ S.\ Alayedi \,·\, \presdate}};
+\end{tikzpicture}
+\end{frame}}
 
-% 1. Problem and goal ---------------------------------------------------
-\begin{frame}{Problem and goal}
-\begin{itemize}
-  \item Job ads state requirements as free text: ``Postgres'', ``PostgreSQL'' and ``relational
-        databases'' may all mean the same thing
-  \item A skill written in a CV is not a demonstrated skill $\rightarrow$ check it with a short quiz
-  \item Goal: extract requirements automatically, match them with CV + quiz evidence, explain the gaps
-  \item \textbf{Research question:} how accurately and how fast do a BiLSTM and a fine-tuned
-        DistilBERT extract skill and knowledge spans from the same job ads?
+% ------------------------------------------------------------------ act 1
+\begin{frame}{One job ad, one CV}{\act{Act 1 · the question}}
+\begin{columns}[c]
+\column{0.46\textwidth}
+\large Ayşe is a junior developer.\\[4pt]
+\normalsize She reads an ad and asks:
+\begin{itemize}\setlength\itemsep{3pt}
+  \item Which \textbf{tools} does it need?
+  \item Which \textbf{tasks} must I be able to do?
+  \item What do I already have, and what should I learn first?
 \end{itemize}
+\vspace{6pt}
+\small\color{ink2} The same requirement hides behind many words:\\
+``Postgres'' = ``PostgreSQL'' $\approx$ ``relational databases''.
+\column{0.52\textwidth}
+\shot{job.png}{\linewidth}
+\end{columns}
 \end{frame}
 
-% 2. Data ---------------------------------------------------------------
-\begin{frame}{Data: SkillSpan}
+\begin{frame}{The task: two kinds of requirements}{\act{Act 1 · the question}}
+\centering
+\begin{tikzpicture}
+  \node[fill=paper,rounded corners=4pt,inner sep=10pt,font=\large,text width=12.5cm,align=center] {
+    Experience in \sk{working on a cloud-based application} running on \kn{Docker}.};
+\end{tikzpicture}
+
+\vspace{8pt}
 \begin{columns}[T]
-\column{0.55\textwidth}
+\column{0.46\textwidth}
+\begin{block}{Skill = an ability to do a task}
+\small long verb phrases, loose boundaries
+\end{block}
+\begin{block}{Knowledge = a body of information}
+\small tools, languages, short names
+\end{block}
+\column{0.5\textwidth}
 \small
-\begin{tabular}{lrrr}
+\begin{itemize}\setlength\itemsep{3pt}
+  \item Sequence labelling: each word gets \textbf{B / I / O}
+  \item The two types \textbf{overlap} (97 train sentences) $\Rightarrow$ two label layers, \textbf{two output heads}
+  \item Correct only if \textbf{both boundaries and the type} match (entity-level F1)
+\end{itemize}
+\end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------ act 2
+\begin{frame}{Data: SkillSpan}{\act{Act 2 · the benchmark}}
+\begin{columns}[c]
+\column{0.52\textwidth}
+\centering
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}lrrr@{}}
 \toprule
 Split & Sentences & Skill & Knowledge \\
 \midrule
-Train & 4800 & 2221 & 2969 \\
-Val & 3174 & 1070 & 1093 \\
-Test & 3569 & 1090 & 1174 \\
+Train & 4,800 & 2,221 & 2,969 \\
+Validation & 3,174 & 1,070 & 1,093 \\
+Test & 3,569 & 1,090 & 1,174 \\
 \bottomrule
 \end{tabular}
-\column{0.42\textwidth}
-\begin{itemize}
-  \item Two BIO layers per sentence
-  \item Overlap in 97 train sentences $\rightarrow$ two heads
-  \item Example (train, TECH):\\ {\small ``Experience in \textcolor{orange!80!black}{[working on a cloud-based
-        application]$_{S}$} running on \textcolor{blue!70!black}{[Docker]$_{K}$}.''}
-\end{itemize}
-\end{columns}
-\end{frame}
-
-% 3. Models -------------------------------------------------------------
-\begin{frame}{Two models, one task}
-\begin{columns}[T]
-\column{0.48\textwidth}
-\textbf{BiLSTM}
-\begin{itemize}\small
-  \item embedding $\rightarrow$ BiLSTM $2\times128$ $\rightarrow$ 2 heads
-  \item vocabulary from train only
-  \item 1.1M parameters
-\end{itemize}
-\column{0.48\textwidth}
-\textbf{DistilBERT}
-\begin{itemize}\small
-  \item \texttt{distilbert-base-cased} $\rightarrow$ 2 heads
-  \item first-subword labels
-  \item 65.2M parameters
-\end{itemize}
-\end{columns}
-\vspace{1em}
-\small A classic recurrent tagger trained from scratch vs.\ a small pretrained transformer.
-Same splits, same two heads, same entity-level P/R/F1 and latency protocol, 3 seeds.
-\end{frame}
-
-% 4. Architecture -------------------------------------------------------
-\begin{frame}{Architecture}
-\centering
-\resizebox{\textwidth}{!}{\input{../report/architecture.tex}}
-\end{frame}
-
-% 5. Results ------------------------------------------------------------
-\begin{frame}{Results: accuracy}
-\begin{columns}[c]
-\column{0.55\textwidth}
-\includegraphics[width=\textwidth]{figures/test_f1.pdf}
-\column{0.42\textwidth}
-\begin{itemize}\small
-  \item DistilBERT F1 0.530 vs BiLSTM 0.400 (seed 42)
-  \item 3 seeds: 0.538 $\pm$ 0.008 vs 0.395 $\pm$ 0.006
-  \item Skill spans are long verb phrases with vague limits; Knowledge spans are mostly tool names
-  \item Largest gap on Skill: 0.429 vs 0.275
-\end{itemize}
-\end{columns}
-\end{frame}
-
-\begin{frame}{Results: speed and training}
-\begin{columns}[c]
-\column{0.49\textwidth}
-\includegraphics[width=\textwidth]{figures/latency.pdf}
-\column{0.49\textwidth}
-\includegraphics[width=\textwidth]{figures/val_f1_curves.pdf}
-\end{columns}
-\small BiLSTM is 2.8$\times$ faster (2.2 vs 6.2 ms per sentence) but both are fast enough; ads are read
-once and cached $\rightarrow$ the app uses \textbf{DistilBERT} (chosen on validation F1).
-\end{frame}
-
-\begin{frame}{Error analysis}
-\begin{columns}[c]
 \column{0.45\textwidth}
-\includegraphics[width=\textwidth]{figures/error_types.pdf}
-\column{0.52\textwidth}
 \small
-\begin{itemize}
-  \item DistilBERT: 1,611 errors; boundary errors are the largest group (39\%)
-  \item Boundary: gold ``Ensure on-going health and stability of pipelines \emph{across multiple
-        environments}'' $\rightarrow$ the model stops after ``pipelines''
-  \item False positive: ``dynamic'' in ``dynamic and experienced team''
-  \item $\Rightarrow$ the model finds the requirement but not always its exact limits
+\begin{itemize}\setlength\itemsep{4pt}
+  \item English job postings, Zhang et al., NAACL 2022
+  \item Public sources: \textbf{TECH} (Stack Overflow) and \textbf{HOUSE}
+  \item \texttt{huggingface.co/datasets/jjzha/skillspan}
+  \item Test split used \textbf{once}, at the end
 \end{itemize}
 \end{columns}
 \end{frame}
 
-% 5b. Additional analyses -----------------------------------------------
-\begin{frame}{Is the comparison fair? Where does it matter?}
+\begin{frame}{The benchmark pipeline}{\act{Act 2 · the benchmark}}
+\centering
+\resizebox{\textwidth}{!}{\input{../report/pipeline.tex}}
+\end{frame}
+
+\begin{frame}{Five taggers, three adaptation ideas}{\act{Act 2 · the benchmark}}
 \begin{columns}[T]
 \column{0.5\textwidth}
-\textbf{Stronger baseline} (3 seeds, test F1)\\[.3em]
+\begin{block}{Trained from scratch}
 \small
-\begin{tabular}{lc}
-\toprule
-BiLSTM & 0.395 \\
-BiLSTM + char + CRF & 0.448 \\
-DistilBERT & \textbf{0.538} \\
-\bottomrule
-\end{tabular}\\[.4em]
-Closes 37\% of the gap, not all of it.
+\begin{itemize}
+  \item \textbf{BiLSTM}: embeddings $\rightarrow$ 2-layer BiLSTM $\rightarrow$ 2 heads (1.1M)
+  \item \textbf{BiLSTM + char + CRF} (Lample et al.\ 2016)
+\end{itemize}
+\end{block}
+\begin{block}{Pruning (no retraining)}
+\small set the smallest 30--90\% of encoder weights to zero
+\end{block}
 \column{0.48\textwidth}
-\textbf{Software ads only (TECH)}\\[.3em]
+\begin{block}{Pretrained DistilBERT}
 \small
-\begin{tabular}{lc}
+\begin{itemize}
+  \item \textbf{Full fine-tuning}: all \DBparams{} weights
+  \item \textbf{LoRA (PEFT)}: freeze $W$, train $\Delta W = \frac{\alpha}{r}BA$ in q/k/v/out, $r{=}8$\\
+        $\Rightarrow$ only \textbf{\LORAtrainable} weights (\LORApct\%)
+\end{itemize}
+\end{block}
+\small\color{ink2} Same splits, same two heads, same metric for all.
+\end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------ act 3
+\begin{frame}{Who reads the ad best?}{\act{Act 3 · results}}
+\begin{columns}[c]
+\column{0.5\textwidth}
+\includegraphics[width=\linewidth]{test_f1.pdf}
+\column{0.48\textwidth}
+\centering
+\bignum[orange]{\DBf}{DistilBERT F1}\hspace{.1cm}\bignum[accent]{\BLf}{BiLSTM F1}\\[6pt]
+\bignum[green]{\LORAf}{LoRA F1}\hspace{.1cm}\bignum[navy2]{\DBms\,/\,\BLms}{ms per sentence}\\[6pt]
+\small Skill spans are the hard part for every model.
+\end{columns}
+\end{frame}
+
+\begin{frame}{Inside the predictions}{\act{Act 3 · results}}
+\begin{columns}[c]
+\column{0.5\textwidth}
+\includegraphics[width=\linewidth]{confusion.pdf}
+\column{0.48\textwidth}
+\includegraphics[width=\linewidth]{roc.pdf}\\[4pt]
+\small
+\begin{itemize}
+  \item Token accuracy: DistilBERT \DBacc, LoRA \LORAacc, BiLSTM \BLacc{} (O dominates)
+  \item Most errors: span words predicted as \textbf{O}
+  \item AUC Skill-B: \DBaucskillB{} / \LORAaucskillB{} / \BLaucskillB
+\end{itemize}
+\end{columns}
+\end{frame}
+
+\begin{frame}{LoRA: \LORApct\% of the weights}{\act{Act 3 · adaptation}}
+\centering
+\resizebox{.96\textwidth}{!}{\input{../report/tables/adaptation.tex}}
+
+\vspace{10pt}
+\begin{columns}[T]
+\column{0.32\textwidth}\centering\bignum[green]{\LORApct\%}{weights trained}
+\column{0.32\textwidth}\centering\bignum[green]{\LORAf}{test F1 (full FT \DBf)}
+\column{0.32\textwidth}\centering\bignum[green]{\LORApeak}{MiB peak GPU (full \DBpeak)}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Pruning: how many weights can we drop?}{\act{Act 3 · adaptation}}
+\begin{columns}[c]
+\column{0.58\textwidth}
+\includegraphics[width=\linewidth]{pruning.pdf}
+\column{0.4\textwidth}
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}lc@{}}
 \toprule
-Dictionary only & 0.264 \\
-BiLSTM & 0.466 \\
-BiLSTM-CRF & 0.512 \\
-DistilBERT & \textbf{0.591} \\
+Weights set to zero & Test F1 \\
+\midrule
+0\% & \PRZero \\
+30\% & \PRThirty \\
+50\% & \PRFifty \\
+70\% & \PRSeventy \\
+90\% & \PRNinety \\
+\bottomrule
+\end{tabular}\\[6pt]
+Global magnitude pruning of the encoder, no retraining.
+\end{columns}
+\end{frame}
+
+\begin{frame}{Is it luck? Seeds and 5-fold cross-validation}{\act{Act 3 · stability}}
+\begin{columns}[c]
+\column{0.5\textwidth}
+\includegraphics[width=\linewidth]{cv_folds.pdf}
+\column{0.48\textwidth}
+\small
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Model & 3 seeds (test) & 5-fold CV \\
+\midrule
+BiLSTM & \BLseed & \CVBL \\
+BiLSTM-CRF & \CRFseed & -- \\
+DistilBERT & \DBseed & \CVDB \\
+LoRA & \LORAf{} (1 seed) & \CVLORA \\
 \bottomrule
 \end{tabular}
 \end{columns}
 \end{frame}
 
-\begin{frame}{What does the model add in the app?}
-\begin{itemize}
-  \item 25 catalog jobs: the model finds $\sim$49 requirements per job, but 90\% have no name in the
-        66-skill dictionary
-  \item Without a fallback the app's skill list was \textbf{identical} to the dictionary's on all 25 jobs
-  \item Sentence-BERT maps unmatched phrases to the closest skill (cosine $\ge$ 0.75):
-        ``REST'' $\rightarrow$ REST APIs (0.82); changes 3 of 25 jobs
-  \item $\Rightarrow$ the bottleneck is the skill vocabulary, not the tagger
-  \item Matching weights 0.4--0.6 give almost the same ranking (Kendall $\tau \approx 0.96$, synthetic
-        profiles)
-\end{itemize}
+\begin{frame}{Where the best model still fails}{\act{Act 3 · errors}}
+\begin{columns}[c]
+\column{0.42\textwidth}
+\includegraphics[width=\linewidth]{error_types.pdf}
+\column{0.56\textwidth}
+\small
+\begin{block}{Boundary errors (39\% of DistilBERT's errors)}
+gold: ``Ensure on-going health and stability of pipelines \emph{across multiple environments}''\\
+the model stops after ``pipelines''
+\end{block}
+\begin{block}{False positive}
+``\emph{dynamic} and experienced team''
+\end{block}
+\begin{block}{False negative}
+``working proficiency in developmental toolsets''
+\end{block}
+\end{columns}
 \end{frame}
 
-% 6. Demo ---------------------------------------------------------------
-\begin{frame}{Live demo}
-\begin{enumerate}
-  \item CV scanned automatically $\rightarrow$ Python, Git (with the CV line as evidence)
-  \item Job: Junior Backend Developer (Python, SQL, Git)
-  \item Quiz: Python strong, SQL weak
-  \item Match: Git backed by CV, SQL weak
-  \item Roadmap: SQL fundamentals + free courses, tick steps off, view the PDF summary
-  \item Model lab: paste any job text
+\begin{frame}{Compared with published SkillSpan results}{\act{Act 3 · context}}
+\centering
+\resizebox{.92\textwidth}{!}{\input{../report/tables/comparison_published.tex}}
+
+\vspace{8pt}
+\small\color{ink2} The published test set also contains the BIG source (not public), and those models are
+larger (BERT-base, XLM-R large); ours are smaller and trained on a 4 GB laptop GPU.
+\end{frame}
+
+% ------------------------------------------------------------------ act 4
+\begin{frame}{Back to Ayşe: from requirements to a plan}{\act{Act 4 · the application}}
+\begin{columns}[T]
+\column{0.32\textwidth}
+\shot{cv.png}{\linewidth}\\[3pt]\scriptsize\textbf{1. CV} scanned, skills with evidence
+\column{0.32\textwidth}
+\shot{matches.png}{\linewidth}\\[3pt]\scriptsize\textbf{2. Matches} from CV and quiz evidence
+\column{0.32\textwidth}
+\shot{roadmap.png}{\linewidth}\\[3pt]\scriptsize\textbf{3. Roadmap} ordered by prerequisites
+\end{columns}
+\vspace{6pt}
+\small Finding: 90\% of the model's phrases are not in the 66-skill dictionary $\Rightarrow$ the bottleneck is
+the vocabulary, not the tagger.
+\end{frame}
+
+\begin{frame}{Live demo on Google Colab}{\act{Act 4 · demo}}
+\begin{columns}[T]
+\column{0.5\textwidth}
+\begin{enumerate}\setlength\itemsep{4pt}
+  \item Clone the repository, load SkillSpan
+  \item Train BiLSTM, DistilBERT (full) and LoRA
+  \item Test-set P/R/F1 and latency
+  \item Confusion matrix, ROC, pruning
+  \item 5-fold cross-validation
+  \item The model reads a new job ad
 \end{enumerate}
-\small Runs offline with the demo ads; live import from Greenhouse/Lever if the network is available.
+\column{0.47\textwidth}
+\begin{block}{Notebook}
+\small\texttt{notebooks/SkillLens\_Colab.ipynb}\\[3pt]
+\texttt{QUICK=True}: short run on a T4 GPU\\
+\texttt{QUICK=False}: settings of the report
+\end{block}
+\vspace{4pt}
+\centering\shot{compare.png}{.66\linewidth}\\[2pt]
+\scriptsize\color{ink2} Web app: both models on the same text (server on CPU).
+\end{columns}
 \end{frame}
 
-% 7. Conclusion ---------------------------------------------------------
-\begin{frame}{Conclusion and limitations}
+\begin{frame}{What we learned}{\act{Epilogue}}
+\begin{columns}[T]
+\column{0.52\textwidth}
+\begin{block}{Answers}
+\small
 \begin{itemize}
-  \item DistilBERT is clearly more accurate (0.538 vs 0.395 F1, gap $\gg$ seed variation); the BiLSTM
-        is faster, but both are fast enough for the app
-  \item Limitations: 3 seeds, one GPU, 66-skill dictionary, quiz bank not validated, matching not yet
-        checked against human judgement
-  \item Future work: label the prepared gold set, larger skill taxonomy (ESCO), evaluate CV extraction
+  \item \textbf{RQ1} DistilBERT clearly beats the BiLSTM; the CRF narrows the gap but does not close it
+  \item \textbf{RQ2} LoRA: \LORAf{} F1 with \LORApct\% of the weights trained
+  \item \textbf{RQ3} pruning: accuracy--sparsity curve
+  \item \textbf{RQ4} ranking stable over seeds and folds
 \end{itemize}
-\end{frame}
-
-\begin{frame}
-\centering \Large Thank you \\[1em] \normalsize Questions?
+\end{block}
+\column{0.45\textwidth}
+\begin{block}{Limitations}
+\small
+\begin{itemize}
+  \item Skill boundaries remain hard
+  \item One laptop GPU; LoRA with one seed
+  \item Pruning without retraining
+  \item 66-skill dictionary in the application
+\end{itemize}
+\end{block}
+\end{columns}
+\vspace{12pt}
+\centering{\Large\bfseries\color{accent}Thank you!}\\[2pt]{\small\color{ink2}Questions?}
 \end{frame}
 
 \end{document}
