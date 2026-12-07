@@ -89,9 +89,15 @@ colab = f"https://colab.research.google.com/github/{REPO}/blob/{BRANCH}/notebook
 
 # 04 presentation
 sl = ROOT / "docs" / "slides"
+rp = ROOT / "docs" / "report"
 shutil.copy2(sl / "slides.pdf", DEST / "04_Presentation" / "SkillLens_Presentation.pdf")
 zip_dir(DEST / "04_Presentation" / "SkillLens_Presentation_LaTeX.zip", sl,
-        [(sl / "slides.tex", "slides.tex")] + [(f, f"figures/{f.name}") for f in sorted((sl / "figures").glob("*.png"))])
+        [(sl / "slides.tex", "slides/slides.tex")]
+        + [(f, f"slides/figures/{f.name}") for f in sorted((sl / "figures").glob("*.png"))]
+        # the slides read numbers, tables, the pipeline diagram and the plots from ../report
+        + [(rp / "numbers.tex", "report/numbers.tex"), (rp / "pipeline.tex", "report/pipeline.tex")]
+        + [(f, f"report/tables/{f.name}") for f in sorted((rp / "tables").glob("*.tex"))]
+        + [(f, f"report/figures/{f.name}") for f in sorted((rp / "figures").glob("*.pdf"))])
 
 # 05 results
 res = DEST / "05_Results"
