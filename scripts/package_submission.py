@@ -46,6 +46,8 @@ zip_dir(DEST / "01_Report" / "SkillLens_Report_LaTeX.zip", rep, files)
 
 # 02 simulation files: notebook + source code of HEAD
 shutil.copy2(ROOT / "notebooks" / "SkillLens_Colab.ipynb", DEST / "02_Simulation" / "SkillLens_Colab.ipynb")
+shutil.copy2(ROOT / "notebooks" / "SkillLens_Colab_with_outputs.ipynb",
+             DEST / "02_Simulation" / "SkillLens_Colab_with_outputs.ipynb")
 subprocess.run(["git", "archive", "--format=zip", "--prefix=SkillLens/", "-o",
                 str(DEST / "02_Simulation" / "SkillLens_source_code.zip"), "HEAD"], cwd=ROOT, check=True)
 (DEST / "02_Simulation" / "HOW_TO_RUN.md").write_text(f"""# Simulation files
@@ -53,6 +55,9 @@ subprocess.run(["git", "archive", "--format=zip", "--prefix=SkillLens/", "-o",
 * `SkillLens_Colab.ipynb`: the whole pipeline on Google Colab (setup, SkillSpan, training of BiLSTM,
   DistilBERT full fine-tuning and DistilBERT + LoRA, test evaluation, confusion matrix / ROC / pruning,
   5-fold cross-validation, demo on a new job ad).
+* `SkillLens_Colab_with_outputs.ipynb`: the same notebook after a full "Run all" on a Colab T4 GPU
+  (QUICK=True, about 10 minutes), saved with every output and plot. Open it to see the results
+  without running anything. QUICK uses fewer epochs, so its scores are slightly below the report's.
 * `SkillLens_source_code.zip`: all Python code (`core/`, `scripts/`, `api/`, `tests/`) and data files.
 
 Main scripts (run from the project folder):
